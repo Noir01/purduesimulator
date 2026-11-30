@@ -1,0 +1,284 @@
+import * as THREE from 'three';
+
+// Everything static about the campus: ground, landuse, roads, buildings, trees, lamps, plus the spatial queries
+// (collision, names, ground height) the rest of the game asks for.
+
+const BRICK = [0x8a4a36, 0x96553c, 0x7d4332, 0xa0603f, 0x8f5038, 0x84463a, 0x9a5a44, 0xb7a78c];
+const HOUSE = [0xe8e2d4, 0xd9cdb4, 0xb9c0c4, 0x9a6a4e, 0xcfd3c8, 0xa9b4a0, 0xc9b79c, 0x8d98a6];
+const BLOCK = [0xa8a29a, 0xbcae96, 0x8e5a44, 0x9aa0a6, 0xc4b8a4, 0x7f8388];
+const ROOF = [0x4a4a50, 0x55504c, 0x3f4348, 0x5a5550];
+const HROOF = [0x4e4640, 0x5c4a40, 0x44484e, 0x6a5348];
+const AREA = {
+  grass: [0x6f9150, 0.03], scrub: [0x587a44, 0.05], wood: [0x4c6e3c, 0.04], parking: [0x53545a, 0.06], pitch: [0x5fa052, 0.07],
+  track: [0xa5553f, 0.065], sand: [0xd8c79a, 0.075], water: [0x4f87b5, 0.08],
+};
+const ROAD = [[0x3c3d44, 0.1], [0xcbbfaa, 0.14], [0xb3a894, 0.12], [0x5a5048, 0.11]];
+
+function hash(i) { let x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+
+class Geo { // growing position/colour(/uv) buffers that become one merged mesh
+  constructor(uv) { this.p = []; this.c = []; this.n = []; this.uv = uv ? [] : null; }
+  tri(a, b, c, col, n) {
+    this.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    for (let i = 0; i < 3; i++) { this.c.push(col.r, col.g, col.b); this.n.push(n[0], n[1], n[2]); }
+  }
+  build() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+    if (this.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    return g;
+  }
+}
+
+const toV2 = p => { const o = []; for (let i = 0; i < p.length; i += 2) o.push(new THREE.Vector2(p[i], p[i + 1])); return o; };
+const UP = [0, 1, 0];
+
+function fillPoly(geo, pts, holes, y, col) {
+  const c = toV2(pts), hs = (holes || []).map(toV2);
+  const all = c.concat(...hs);
+  for (const f of THREE.ShapeUtils.triangulateShape(c, hs)) {
+    const [a, b, d] = f.map(i => [all[i].x, y, all[i].y]);
+    // wind so the face looks up
+    if ((b[0] - a[0]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[0] - a[0]) > 0) geo.tri(a, d, b, col, UP); else geo.tri(a, b, d, col, UP);
+    if (geo.uv) geo.uv.push(0, -1, 0, -1, 0, -1);
+  }
+}
+
+export function pointInPoly(p, x, z) {
+  let inside = false;
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+    const xi = p[i], zi = p[i + 1], xj = p[j], zj = p[j + 1];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+export async function loadWorld(onProgress) {
+  const res = await fetch('data/world.json');
+  const total = +res.headers.get('content-length') || 0;
+  let data;
+  if (res.body && total) {
+    const reader = res.body.getReader(); const chunks = []; let got = 0;
+    for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; onProgress?.(Math.min(1, got / total)); }
+    data = JSON.parse(await new Blob(chunks).text());
+  } else data = await res.json();
+  onProgress?.(1);
+  const m = a => { for (let i = 0; i < a.length; i++) a[i] /= 10; return a; };
+  for (const b of data.buildings) { m(b.p); b.i?.forEach(m); }
+  for (const r of data.roads) m(r.p);
+  for (const a of data.areas) m(a.p);
+  m(data.trees); if (data.stadium) m(data.stadium);
+  return data;
+}
+
+export function buildWorld(data, scene, uNight) {
+  const col = new THREE.Color();
+  const world = { data, group: new THREE.Group(), lampGlow: null, lampBulb: null };
+  scene.add(world.group);
+  const add = (geo, mat, cast, recv) => { const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = !!cast; mesh.receiveShadow = !!recv; mesh.matrixAutoUpdate = false; world.group.add(mesh); return mesh; };
+
+  // ---- ground and landuse
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.MeshLambertMaterial({ color: 0x64844a }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; world.group.add(ground);
+  const flatGeo = new Geo();
+  for (const a of data.areas) {
+    const k = AREA[a.k]; if (!k) continue;
+    col.setHex(k[0]).offsetHSL(0, 0, (hash(a.p[0] * 3.1 + a.p[1]) - 0.5) * 0.04);
+    fillPoly(flatGeo, a.p, null, k[1], col);
+  }
+
+  // ---- roads and paths
+  for (const r of data.roads) {
+    const p = r.p, n = p.length / 2; if (n < 2) continue;
+    const [hex, y] = ROAD[r.k]; col.setHex(hex);
+    const hw = r.w / 2, L = [], R = [];
+    for (let i = 0; i < n; i++) {
+      let nx = 0, nz = 0, cnt = 0;
+      for (const j of [i - 1, i]) {
+        if (j < 0 || j >= n - 1) continue;
+        const dx = p[2 * j + 2] - p[2 * j], dz = p[2 * j + 3] - p[2 * j + 1], l = Math.hypot(dx, dz) || 1;
+        nx += -dz / l; nz += dx / l; cnt++;
+      }
+      const l = Math.hypot(nx, nz) || 1, k = hw / Math.max(0.5, l / cnt); nx = nx / l * k; nz = nz / l * k;
+      L.push([p[2 * i] + nx, y, p[2 * i + 1] + nz]); R.push([p[2 * i] - nx, y, p[2 * i + 1] - nz]);
+    }
+    for (let i = 0; i < n - 1; i++) { flatGeo.tri(L[i], L[i + 1], R[i], col, UP); flatGeo.tri(R[i], L[i + 1], R[i + 1], col, UP); }
+  }
+  add(flatGeo.build(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), false, true);
+
+  // ---- buildings
+  const bg = new Geo(true), wallCol = new THREE.Color(), roofCol = new THREE.Color();
+  const skip = new Set(['Purdue Bell Tower']);
+  data.buildings.forEach((b, bi) => {
+    if (skip.has(b.n)) return;
+    const h1 = hash(bi + 1), h2 = hash(bi * 7 + 3);
+    const pal = b.k === 1 ? HOUSE : b.k === 2 ? BLOCK : BRICK;
+    wallCol.setHex(pal[Math.floor(h1 * pal.length)]).offsetHSL(0, 0, (h2 - 0.5) * 0.05);
+    roofCol.setHex((b.k === 1 ? HROOF : ROOF)[Math.floor(h2 * 4)]);
+    const floors = Math.max(1, Math.round(b.h / 3.7)), seed = Math.floor(h1 * 400) * 16;
+    const pitched = b.k === 1 && !b.i && b.p.length <= 24;
+    for (const ring of [b.p, ...(b.i || [])]) {
+      const n = ring.length / 2;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, x0 = ring[2 * i], z0 = ring[2 * i + 1], x1 = ring[2 * j], z1 = ring[2 * j + 1];
+        const len = Math.hypot(x1 - x0, z1 - z0); if (len < 0.05) continue;
+        const nor = [-(z1 - z0) / len, 0, (x1 - x0) / len];
+        const a = [x0, 0, z0], c = [x1, 0, z1], d = [x1, b.h, z1], e = [x0, b.h, z0];
+        bg.tri(a, c, d, wallCol, nor); bg.tri(a, d, e, wallCol, nor);
+        const cols = Math.round(len / 3.3);
+        if (cols < 1 || b.h < 3) bg.uv.push(0, -1, 0, -1, 0, -1, 0, -1, 0, -1, 0, -1);
+        else { const u0 = seed + i * 16, u1 = u0 + cols; bg.uv.push(u0, 0, u1, 0, u1, floors, u0, 0, u1, floors, u0, floors); }
+      }
+    }
+    if (pitched) { // hip roof: shrink the outline towards the centroid and lift it
+      let cx = 0, cz = 0; const n = b.p.length / 2;
+      for (let i = 0; i < n; i++) { cx += b.p[2 * i]; cz += b.p[2 * i + 1]; } cx /= n; cz /= n;
+      const top = [], rise = 2.4, s = 0.35;
+      for (let i = 0; i < n; i++) top.push(cx + (b.p[2 * i] - cx) * s, cz + (b.p[2 * i + 1] - cz) * s);
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const a = [b.p[2 * i], b.h, b.p[2 * i + 1]], c = [b.p[2 * j], b.h, b.p[2 * j + 1]], d = [top[2 * j], b.h + rise, top[2 * j + 1]], e = [top[2 * i], b.h + rise, top[2 * i + 1]];
+        const ux = c[0] - a[0], uz = c[2] - a[2], vx = e[0] - a[0], vy = rise, vz = e[2] - a[2];
+        let nn = [-uz * vy, uz * vx - ux * vz, ux * vy];
+        const l = Math.hypot(...nn) || 1; nn = nn.map(v => v / l);
+        bg.tri(a, c, d, roofCol, nn); bg.tri(a, d, e, roofCol, nn); bg.uv.push(0, -1, 0, -1, 0, -1, 0, -1, 0, -1, 0, -1);
+      }
+      fillPoly(bg, top, null, b.h + rise, roofCol);
+    } else fillPoly(bg, b.p, b.i, b.h, roofCol);
+  });
+  const bmat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  bmat.defines = { USE_UV: '' };
+  bmat.onBeforeCompile = sh => {
+    sh.uniforms.uNight = uNight;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNight;\nfloat h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec2 wc = floor(vUv), wf = fract(vUv);
+        float win = step(0.2, wf.x) * step(wf.x, 0.8) * step(0.28, wf.y) * step(wf.y, 0.8) * step(0.0, vUv.y);
+        win *= clamp(1.6 - max(fwidth(vUv.x), fwidth(vUv.y)) * 2.2, 0.0, 1.0);
+        float lit = step(0.5, h21(wc));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.17, 0.22), win * 0.9);
+        vec3 winGlow = win * lit * uNight * vec3(1.0, 0.74, 0.4) * (0.7 + 0.6 * h21(wc + 7.0));`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += winGlow;');
+  };
+  add(bg.build(), bmat, true, true);
+
+  // ---- collision grid
+  const CELL = 24, grid = new Map();
+  const key = (cx, cz) => cx * 4096 + cz;
+  data.buildings.forEach((b, bi) => {
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let i = 0; i < b.p.length; i += 2) { x0 = Math.min(x0, b.p[i]); x1 = Math.max(x1, b.p[i]); z0 = Math.min(z0, b.p[i + 1]); z1 = Math.max(z1, b.p[i + 1]); }
+    b.bb = [x0, z0, x1, z1]; b.cx = (x0 + x1) / 2; b.cz = (z0 + z1) / 2;
+    for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
+      const k = key(cx, cz); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(bi);
+    }
+  });
+  const near = (x, z, r, out) => {
+    out.length = 0;
+    for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++) for (let cz = Math.floor((z - r) / CELL); cz <= Math.floor((z + r) / CELL); cz++) {
+      const l = grid.get(key(cx, cz)); if (l) for (const bi of l) if (!out.includes(bi)) out.push(bi);
+    }
+    return out;
+  };
+  const tmp = [];
+  const inBuilding = b => (x, z) => pointInPoly(b.p, x, z) && !(b.i && b.i.some(h => pointInPoly(h, x, z)));
+  world.buildingAt = (x, z) => { for (const bi of near(x, z, 0.1, tmp)) { const b = data.buildings[bi]; if (inBuilding(b)(x, z)) return b; } return null; };
+  // nearest point on a building's outline: [dist, px, pz]
+  const nearestEdge = (b, x, z) => {
+    let best = 1e9, bx = 0, bz = 0;
+    for (const ring of [b.p, ...(b.i || [])]) for (let i = 0, n = ring.length; i < n; i += 2) {
+      const j = (i + 2) % n, ax = ring[i], az = ring[i + 1], dx = ring[j] - ax, dz = ring[j + 1] - az;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      const px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz);
+      if (d < best) { best = d; bx = px; bz = pz; }
+    }
+    return [best, bx, bz];
+  };
+  const cl = [];
+  world.collide = (pos, r) => { // push a circle out of walls, in place
+    for (let it = 0; it < 2; it++) for (const bi of near(pos.x, pos.z, r + 0.5, cl)) {
+      const b = data.buildings[bi];
+      if (pos.x < b.bb[0] - r || pos.x > b.bb[2] + r || pos.z < b.bb[1] - r || pos.z > b.bb[3] + r) continue;
+      const [d, px, pz] = nearestEdge(b, pos.x, pos.z), inside = inBuilding(b)(pos.x, pos.z);
+      if (inside) { const l = d || 1e-3; pos.x = px + (px - pos.x) / l * r; pos.z = pz + (pz - pos.z) / l * r; }
+      else if (d < r) { const l = d || 1e-3; pos.x = px + (pos.x - px) / l * r; pos.z = pz + (pos.z - pz) / l * r; }
+    }
+  };
+  const named = data.buildings.filter(b => b.n), namedAreas = data.areas.filter(a => a.n);
+  world.nearestNamed = (x, z, maxD) => {
+    let best = maxD, hit = null;
+    for (const b of named) {
+      if (x < b.bb[0] - best || x > b.bb[2] + best || z < b.bb[1] - best || z > b.bb[3] + best) continue;
+      const d = inBuilding(b)(x, z) ? 0 : nearestEdge(b, x, z)[0]; if (d < best) { best = d; hit = b; }
+    }
+    return hit;
+  };
+  world.placeName = (x, z) => {
+    for (let i = namedAreas.length - 1; i >= 0; i--) if (pointInPoly(namedAreas[i].p, x, z)) return namedAreas[i].n;
+    const b = world.nearestNamed(x, z, 90); if (b) return b.n.replace(/\s*\([A-Z0-9]+\)$/, '');
+    let best = 60, name = null;
+    for (const r of data.roads) { if (!r.n) continue; for (let i = 0; i < r.p.length; i += 2) { const d = Math.abs(r.p[i] - x) + Math.abs(r.p[i + 1] - z); if (d < best) { best = d; name = r.n; } } }
+    return name || 'West Lafayette';
+  };
+
+  // ---- trees
+  const trees = [];
+  for (let i = 0; i < data.trees.length; i += 2) trees.push(data.trees[i], data.trees[i + 1]);
+  let seedN = 1;
+  for (const a of data.areas) {
+    if (a.k !== 'wood' && a.k !== 'scrub') continue;
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let i = 0; i < a.p.length; i += 2) { x0 = Math.min(x0, a.p[i]); x1 = Math.max(x1, a.p[i]); z0 = Math.min(z0, a.p[i + 1]); z1 = Math.max(z1, a.p[i + 1]); }
+    const count = Math.min(400, Math.floor((x1 - x0) * (z1 - z0) / (a.k === 'wood' ? 110 : 260)));
+    for (let i = 0; i < count && trees.length < 18000; i++) {
+      const x = x0 + hash(seedN++) * (x1 - x0), z = z0 + hash(seedN++) * (z1 - z0);
+      if (pointInPoly(a.p, x, z) && !world.buildingAt(x, z)) trees.push(x, z);
+    }
+  }
+  const nT = trees.length / 2;
+  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.26, 1, 5).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0x5a4433 }), nT);
+  const crownGeo = new THREE.IcosahedronGeometry(1, 1).translate(0, 1, 0);
+  const crown = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ flatShading: true }), nT);
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < nT; i++) {
+    const x = trees[2 * i], z = trees[2 * i + 1], a = hash(i * 3 + 1), b = hash(i * 3 + 2), c = hash(i * 3 + 3);
+    const h = 5 + a * 6, w = 2.4 + b * 2.4, th = h * 0.42;
+    M.compose(P.set(x, 0, z), Q.identity(), S.set(1 + a, th, 1 + a)); trunk.setMatrixAt(i, M);
+    M.compose(P.set(x, th - 0.4, z), Q.setFromAxisAngle(Y, c * 6.28), S.set(w, (h - th) * 0.5 + 0.2, w)); crown.setMatrixAt(i, M);
+    crown.setColorAt(i, col.setHSL(0.24 + c * 0.1, 0.42 + a * 0.15, 0.24 + b * 0.1));
+  }
+  trunk.castShadow = crown.castShadow = true; world.group.add(trunk, crown);
+
+  // ---- path lamps
+  const lamps = [];
+  for (const r of data.roads) {
+    if (r.k !== 1 || r.w < 2) continue;
+    let acc = 20 + hash(r.p[0] + r.p[1]) * 30;
+    for (let i = 0; i + 3 < r.p.length && lamps.length < 1600; i += 2) {
+      const ax = r.p[i], az = r.p[i + 1], dx = r.p[i + 2] - ax, dz = r.p[i + 3] - az, l = Math.hypot(dx, dz);
+      if (Math.hypot(ax, az) > 1300) break;
+      while (acc < l) { const x = ax + dx * acc / l - dz / l * (r.w / 2 + 0.6), z = az + dz * acc / l + dx / l * (r.w / 2 + 0.6); if (!world.buildingAt(x, z)) lamps.push(x, z); acc += 55; }
+      acc -= l;
+    }
+  }
+  const nL = lamps.length / 2;
+  const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.09, 4, 5).translate(0, 2, 0), new THREE.MeshLambertMaterial({ color: 0x1c1c1e }), nL);
+  const bulb = new THREE.InstancedMesh(new THREE.SphereGeometry(0.24, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd9a0 }), nL);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g2 = cv.getContext('2d');
+  const gr = g2.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,190,110,1)'); gr.addColorStop(0.5, 'rgba(255,170,90,.35)'); gr.addColorStop(1, 'rgba(255,160,80,0)');
+  g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64);
+  const glow = new THREE.InstancedMesh(new THREE.PlaneGeometry(18, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 }), nL);
+  for (let i = 0; i < nL; i++) {
+    M.makeTranslation(lamps[2 * i], 0, lamps[2 * i + 1]); pole.setMatrixAt(i, M);
+    M.makeTranslation(lamps[2 * i], 4.1, lamps[2 * i + 1]); bulb.setMatrixAt(i, M);
+    M.makeTranslation(lamps[2 * i], 0.22, lamps[2 * i + 1]); glow.setMatrixAt(i, M);
+  }
+  glow.renderOrder = 2; world.group.add(pole, bulb, glow); world.lampGlow = glow; world.lampBulb = bulb;
+
+  world.groundFns = [];
+  world.groundY = (x, z) => { for (const f of world.groundFns) { const y = f(x, z); if (y) return y; } return 0; };
+  return world;
+}

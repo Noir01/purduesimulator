@@ -1,0 +1,18 @@
+[out:json][timeout:90][bbox:40.4150,-86.9340,40.4420,-86.9040];
+(
+way[building];
+relation[building];
+way[highway];
+way[landuse];
+way[leisure];
+way[natural];
+way[amenity=parking];
+way[barrier=wall];
+node[natural=tree];
+node[amenity=fountain];
+node[historic];
+node[tourism=artwork];
+way[railway];
+way[waterway];
+);
+out body geom qt;

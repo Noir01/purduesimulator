@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Purdue Simulator</title>
+<meta name="description" content="A walkable, stylised Purdue West Lafayette campus in your browser. Bike the malls, visit the Bell Tower, climb Ross–Ade.">
+<meta name="theme-color" content="#0b0d1c"><meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111'/%3E%3Cpath d='M10 7h9a6 6 0 0 1 0 12h-4v6h-5zm5 4v4h3.5a2 2 0 0 0 0-4z' fill='%23cfb991'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap">
+<link rel="stylesheet" href="/src/style.css">
+</head><body>
+<canvas id="view"></canvas>
+<div class="boot" id="boot"></div>
+
+<div class="title loading" id="title">
+  <div class="title-shade"></div>
+  <div class="title-mid" id="title-mid">
+    <h1><span>Purdue</span><span>Simulator</span></h1>
+    <div class="title-slot">
+      <div class="title-bar" role="progressbar" aria-label="Loading"><b id="bar"></b></div>
+      <p class="title-note" id="title-note" role="status"></p>
+      <nav class="title-menu" id="title-menu">
+        <button class="btn solid" data-act="play">Play</button>
+        <button class="btn" data-act="look">Customize character</button>
+      </nav>
+    </div>
+  </div>
+  <div class="look" id="look" hidden>
+    <label class="row"><span>Name</span><input id="name" maxlength="16" placeholder="Boilermaker" autocomplete="off"></label>
+    <div class="row"><span>Shirt</span><div class="sw" data-slot="shirt"></div></div>
+    <div class="row"><span>Pants</span><div class="sw" data-slot="pants"></div></div>
+    <div class="row"><span>Skin</span><div class="sw" data-slot="skin"></div></div>
+    <div class="row"><span>Hair</span><div class="sw" data-slot="hair"></div></div>
+    <button class="btn solid" data-act="done">Done</button>
+  </div>
+  <div class="title-foot"><span id="title-place">Purdue Bell Tower · 160 feet, 1995</span><span id="title-count"></span></div>
+</div>
+
+<div class="hud" id="hud">
+  <div class="map"><canvas id="minimap" width="256" height="256"></canvas><span class="north">N</span>
+    <div class="place" id="place"></div><div class="sub">West Lafayette, Indiana</div></div>
+  <div class="clock" id="clock"></div>
+  <button class="gear" id="gear" aria-label="Settings">⚙</button>
+  <div class="panel" id="panel" hidden>
+    <label>Time of day <input type="range" id="time" min="0" max="24" step="0.05"></label>
+    <label class="check"><input type="checkbox" id="freeze"> Freeze time</label>
+    <label class="check"><input type="checkbox" id="shadows" checked> Shadows</label>
+    <button class="btn small" id="to-title">Back to title</button>
+  </div>
+  <div class="prompt" id="prompt"></div>
+  <div class="keys" id="keys"><b>E</b> Ride</div>
+  <div class="help" id="help">WASD move · Shift run · Space jump · E bike · mouse look · scroll zoom</div>
+  <div class="touch" id="touch"><button data-key="KeyE">Bike</button><button data-key="Space">Jump</button></div>
+</div>
+<a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+<a class="request" href="https://app.devin.ai/sessions/a0a055aac5c449c4bd7ec18b50d8767e" target="_blank" rel="noopener">Request changes</a>
+<script type="module" src="/src/main.js"></script>
+</body></html>

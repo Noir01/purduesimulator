@@ -1,0 +1,21 @@
+{
+  "name": "purdue-simulator",
+  "version": "1.0.0",
+  "description": "A walkable, stylised Purdue West Lafayette campus in the browser.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "node server.js",
+    "data": "python3 tools/build_world.py"
+  },
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "three": "^0.187.0",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "vite": "^8.4.0"
+  },
+  "private": true
+}
