@@ -46,24 +46,35 @@ export class Campus extends DurableObject {
     for (const [ws, me] of this.players) { try { ws.send(make(me)); } catch { this.players.delete(ws); } }
   }
 
+  // The body is read before the board so no request can interleave between the storage get and put.
   async hop(req) {
-    let board = (await this.ctx.storage.get('board')) || [];
-    if (req.method === 'GET') return json(board.slice(0, 10));
+    if (req.method === 'GET') return json(((await this.ctx.storage.get('board')) || []).slice(0, 10));
     if (req.method !== 'POST') return json({}, 405);
-    try {
-      const body = await req.text(); if (body.length > 500) return json({}, 400);
-      const m = JSON.parse(body), ms = Math.round(m.ms), name = clean(m.name) || 'Boilermaker';
-      if (!(ms >= 15000 && ms < 36e5) || typeof m.fun !== 'boolean') return json({}, 400);
-      board.push({ name, ms, fun: m.fun, at: Date.now() }); board.sort((a, b) => a.ms - b.ms); board = board.slice(0, 50);
-      await this.ctx.storage.put('board', board);
-      return json({ rank: board.findIndex(b => b.ms === ms && b.name === name) + 1, top: board.slice(0, 10) });
-    } catch { return json({}, 400); }
+    let m; try { m = JSON.parse(await req.text()); } catch { return json({}, 400); }
+    const ms = Math.round(m?.ms), name = clean(m?.name) || 'Boilermaker';
+    if (!(ms >= 15000 && ms < 36e5) || typeof m.fun !== 'boolean') return json({}, 400);
+    let board = (await this.ctx.storage.get('board')) || [];
+    board.push({ name, ms, fun: m.fun, at: Date.now() }); board.sort((a, b) => a.ms - b.ms); board = board.slice(0, 50);
+    await this.ctx.storage.put('board', board);
+    return json({ rank: board.findIndex(b => b.ms === ms && b.name === name) + 1, top: board.slice(0, 10) });
   }
 }
 
+// Reads at most `max` bytes of a request body in the stateless Worker, so an oversized upload never reaches the Durable Object.
+async function capped(req, max) {
+  if (+req.headers.get('Content-Length') > max) return null;
+  const chunks = []; let size = 0;
+  for await (const c of req.body || []) { size += c.byteLength; if (size > max) return null; chunks.push(c); }
+  return new Blob(chunks);
+}
+
 export default {
-  fetch(req, env) {
+  async fetch(req, env) {
     const path = new URL(req.url).pathname;
+    if (path === '/api/hop' && req.method === 'POST') {
+      const body = await capped(req, 500); if (!body) return json({}, 413);
+      req = new Request(req.url, { method: 'POST', body });
+    }
     if (path === '/ws' || path === '/api/hop') return env.CAMPUS.get(env.CAMPUS.idFromName('campus')).fetch(req);
     return env.ASSETS.fetch(req);
   },
