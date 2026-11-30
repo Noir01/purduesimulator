@@ -2,3 +2,5 @@ node_modules
 dist
 tools/raw.json
 board.json
+.wrangler
+.dev.vars
