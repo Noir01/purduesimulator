@@ -19,12 +19,22 @@ export function createMinimap(canvas, world) {
   for (const b of d.buildings) { path(b.p); g.closePath(); g.fillStyle = b.k === 0 ? '#c9a37f' : '#d8cbb8'; g.fill(); }
   const ctx = canvas.getContext('2d'), R = canvas.width / 2, ZOOM = 1.15;
   return {
+    // whole-campus view for the M map
+    full(c, px, pz, yaw, marks) {
+      const g2 = c.getContext('2d'), k = Math.min(c.width / off.width, c.height / off.height), ox = (c.width - off.width * k) / 2, oy = (c.height - off.height * k) / 2;
+      g2.fillStyle = '#dfe6cf'; g2.fillRect(0, 0, c.width, c.height); g2.drawImage(off, ox, oy, off.width * k, off.height * k);
+      const X = x => ox + (x - x0) * S * k, Z = z => oy + (z - z0) * S * k;
+      g2.font = '500 11px Inter, sans-serif'; g2.textAlign = 'center';
+      for (const m of marks) { g2.fillStyle = m.c; g2.beginPath(); g2.arc(X(m.x), Z(m.z), 4, 0, 7); g2.fill(); if (m.n) { g2.fillStyle = '#1a1a1a'; g2.fillText(m.n, X(m.x), Z(m.z) - 8); } }
+      g2.save(); g2.translate(X(px), Z(pz)); g2.rotate(-yaw); g2.beginPath(); g2.moveTo(0, -11); g2.lineTo(7, 8); g2.lineTo(0, 4); g2.lineTo(-7, 8); g2.closePath();
+      g2.fillStyle = '#cfb991'; g2.strokeStyle = '#111'; g2.lineWidth = 2; g2.stroke(); g2.fill(); g2.restore();
+    },
     draw(px, pz, yaw, others) {
       ctx.save(); ctx.clearRect(0, 0, R * 2, R * 2);
       ctx.beginPath(); ctx.arc(R, R, R, 0, 7); ctx.clip(); ctx.fillStyle = '#dfe6cf'; ctx.fillRect(0, 0, R * 2, R * 2);
       ctx.translate(R, R); ctx.scale(ZOOM, ZOOM); ctx.drawImage(off, -(px - x0) * S, -(pz - z0) * S);
       ctx.fillStyle = '#1d1d1d';
-      for (const o of others) { ctx.beginPath(); ctx.arc((o.x - px) * S, (o.z - pz) * S, 2.2, 0, 7); ctx.fill(); }
+      for (const o of others) { ctx.fillStyle = o.c || '#1d1d1d'; ctx.beginPath(); ctx.arc((o.x - px) * S, (o.z - pz) * S, 2.2, 0, 7); ctx.fill(); }
       ctx.restore();
       ctx.save(); ctx.translate(R, R); ctx.rotate(-yaw);
       ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 7); ctx.lineTo(0, 3.5); ctx.lineTo(-6, 7); ctx.closePath();

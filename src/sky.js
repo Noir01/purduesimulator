@@ -33,7 +33,7 @@ export function createSky(scene, renderer) {
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.4;
   scene.fog = new THREE.Fog(0xffffff, 250, 3200);
   const a = new THREE.Color(), b = new THREE.Color(), dir = new THREE.Vector3();
-  const sky = { night: 0, hour: 12, shadows: true, dome, stars };
+  const sky = { night: 0, hour: 12, shadows: true, dome, stars, sun, hemi, uniforms };
   sky.set = (hour, focus) => {
     sky.hour = hour = ((hour % 24) + 24) % 24;
     let i = 0; while (i < KEYS.length - 2 && KEYS[i + 1][0] <= hour) i++;

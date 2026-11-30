@@ -40,12 +40,12 @@ function bellTower(g, x, z, state) {
   mesh(new THREE.CylinderGeometry(0.05, 0.08, 2.4, 5), DARK, 0, 50, 0, t);
 }
 
-function fountain(g, x, z, state) {
+function fountain(g, x, z, state, fins) {
   const f = new THREE.Group(); f.position.set(x, 0, z); g.add(f);
   mesh(new THREE.CylinderGeometry(13, 13, 0.2, 40), CONCRETE, 0, 0.12, 0, f);
   mesh(new THREE.CylinderGeometry(5.5, 5.8, 0.5, 32), STONE, 0, 0.4, 0, f);
   mesh(new THREE.CylinderGeometry(5, 5, 0.1, 32), lam(0x5f9cc4), 0, 0.68, 0, f);
-  for (let i = 0; i < 4; i++) { // the four leaning concrete fins
+  for (let i = 0; i < (fins ? 4 : 0); i++) { // the four leaning concrete fins
     const a = i * Math.PI / 2 + Math.PI / 4, p = new THREE.Group(); p.position.set(Math.sin(a) * 2.6, 0.6, Math.cos(a) * 2.6); p.rotation.y = a; f.add(p);
     const fin = boxAt(2.6, 11.5, 0.9, CONCRETE, 0, 0, 0, p); fin.rotation.x = -0.1;
   }
@@ -126,17 +126,19 @@ function stadium(g, world, outline) {
 
 export function buildLandmarks(scene, world) {
   const g = new THREE.Group(); scene.add(g);
-  const state = { clocks: [], tick: [], pois: [] };
+  const state = { clocks: [], tick: [], pois: [], fountains: [] };
   const B = name => world.data.buildings.find(b => b.n && b.n.startsWith(name));
   const poi = (n, x, z, r = 14) => state.pois.push({ n, x, z, r });
 
   const bt = B('Purdue Bell Tower'); if (bt) { bellTower(g, bt.cx, bt.cz, state); poi('Purdue Bell Tower · 160 feet, 1995', bt.cx, bt.cz, 22); }
-  const ef = xz(40.42861, -86.91389); fountain(g, ef[0], ef[1], state); poi('Engineering Fountain · 1989', ef[0], ef[1], 18);
+  const ef = xz(40.42861, -86.91389); const fount = (n, x, z) => { fountain(g, x, z, state, n.startsWith('Engineering')); poi(n, x, z, 16); state.fountains.push({ n: n.split(' · ')[0], x, z }); };
+  fount('Engineering Fountain · 1989', ef[0], ef[1]);
+  { const [x, z] = xz(40.42551, -86.91582); if (!world.buildingAt(x, z)) fount('Loeb Fountain · Founders Park', x, z); }
   const arms = xz(40.43052, -86.91478); statue(g, arms[0], arms[1], true); poi('Neil Armstrong statue', arms[0], arms[1], 10);
   for (const p of world.data.pois) {
     if (p.n === 'John Purdue Statue') { statue(g, p.x, p.z, false); poi(p.n, p.x, p.z, 10); }
     else if (p.n === 'Unfinished Block P') { blockP(g, p.x, p.z); poi(p.n, p.x, p.z, 10); }
-    else if (p.k === 'fountain') { fountain(g, p.x, p.z, state); poi(p.n, p.x, p.z, 16); }
+    else if (p.k === 'fountain') fount(p.n, p.x, p.z);
   }
   if (world.data.stadium) { const [x, z] = stadium(g, world, world.data.stadium); poi('Ross–Ade Stadium · home of Boilermaker football', x, z, 150); }
   const mk = B('Mackey Arena');

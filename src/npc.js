@@ -2,6 +2,7 @@ import { Characters, LOOKS } from './characters.js';
 
 // Students wandering the footpath network.
 const pick = (a, r) => a[Math.floor(r * a.length) % a.length];
+const NAMES = 'Alex Sam Priya Jordan Wei Maya Diego Aisha Noah Emma Liam Olivia Arjun Sofia Ethan Hana Lucas Zoe Omar Chloe Ben Nia Kai Ava Ravi Leah Mateo Grace Yuki Isaac Tara Cole Mei Jack Ana Dev Ella Finn Ivy Jin Kate Leo Mia Nate Rosa Seth Uma Vik Wren Zane'.split(' ');
 
 export function createNPCs(scene, world, count) {
   const nodes = new Map(), list = [];
@@ -19,13 +20,20 @@ export function createNPCs(scene, world, count) {
   for (let i = 0; i < count; i++) {
     const a = walkable[Math.floor(Math.random() * walkable.length)], b = a.e[Math.floor(Math.random() * a.e.length)];
     const run = Math.random() < 0.12;
-    npcs.push({ a, b, t: Math.random(), speed: run ? 3.6 + Math.random() : 1.25 + Math.random() * 0.6, amp: run ? 1 : 0.55, phase: Math.random() * 6, side: (Math.random() - 0.5) * 1.4, x: a.x, z: a.z, yaw: 0 });
+    npcs.push({ a, b, t: Math.random(), speed: run ? 3.6 + Math.random() : 1.25 + Math.random() * 0.6, amp: run ? 1 : 0.55, phase: Math.random() * 6, side: (Math.random() - 0.5) * 1.4, x: a.x, z: a.z, yaw: 0, y: 0, free: false, name: NAMES[i % NAMES.length] + ' ' + 'ABCDEFGHJKLMNPRSTW'[Math.floor(Math.random() * 18)] + '.' });
     chars.setLook(i, { shirt: pick(LOOKS.shirt, Math.random() * 0.75), pants: pick(LOOKS.pants, Math.random()), skin: pick(LOOKS.skin, Math.random()), hair: pick(LOOKS.hair, Math.random()) });
   }
   return {
     npcs,
+    // hand a student back to the path network after a tag game
+    release(n) {
+      let best = 1e9, node = walkable[0];
+      for (const w of walkable) { const d = Math.abs(w.x - n.x) + Math.abs(w.z - n.z); if (d < best) { best = d; node = w; } }
+      n.a = node; n.b = node.e[0]; n.t = 0; n.free = false; n.amp = n.speed > 3 ? 1 : 0.55; n.y = 0;
+    },
     update(dt) {
       npcs.forEach((n, i) => {
+        if (n.free) { chars.pose(i, n.x, n.y, n.z, n.yaw, n.phase, n.amp, false); return; } // driven by the tag game
         const dx = n.b.x - n.a.x, dz = n.b.z - n.a.z, len = Math.hypot(dx, dz) || 0.01;
         n.t += n.speed * dt / len;
         if (n.t >= 1) { // pick the next leg, avoiding a U-turn when there is a choice

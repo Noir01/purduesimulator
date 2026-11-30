@@ -39,17 +39,27 @@
 <div class="hud" id="hud">
   <div class="map"><canvas id="minimap" width="256" height="256"></canvas><span class="north">N</span>
     <div class="place" id="place"></div><div class="sub">West Lafayette, Indiana</div></div>
-  <div class="clock" id="clock"></div>
+  <div class="clock"><span id="clock"></span><small id="weather"></small><small id="status"></small></div>
+  <div class="fps" id="fps" hidden></div>
+  <div class="toast" id="toast"><b></b><span></span></div>
+  <div class="chat" id="chat"><div id="chat-log"></div><input id="chat-in" maxlength="120" placeholder="Say something to all of campus" autocomplete="off" hidden></div>
+  <div class="bigmap" id="bigmap" hidden><canvas id="bigmap-c"></canvas></div>
   <button class="gear" id="gear" aria-label="Settings">⚙</button>
   <div class="panel" id="panel" hidden>
     <label>Time of day <input type="range" id="time" min="0" max="24" step="0.05"></label>
+    <label class="check"><input type="checkbox" id="livetime" checked> Live West Lafayette time</label>
     <label class="check"><input type="checkbox" id="freeze"> Freeze time</label>
+    <label>Weather <select id="wx"><option value="live">Live West Lafayette</option><option value="clear">Clear</option><option value="cloudy">Overcast</option><option value="rain">Rain</option><option value="snow">Snow</option><option value="fog">Fog</option></select></label>
+    <label class="check"><input type="checkbox" id="fun"> Fun mode <small>double jump · hold C charge jump · G glider</small></label>
+    <label class="check"><input type="checkbox" id="showfps"> Show FPS</label>
+    <div class="board" id="board"></div>
+    <div class="keylist">T tag a student · M map · V first person<br>Enter chat · H give up fountain run</div>
     <label class="check"><input type="checkbox" id="shadows" checked> Shadows</label>
     <button class="btn small" id="to-title">Back to title</button>
   </div>
   <div class="prompt" id="prompt"></div>
   <div class="keys" id="keys"><b>E</b> Ride</div>
-  <div class="help" id="help">WASD move · Shift run · Space jump · E bike · mouse look · scroll zoom</div>
+  <div class="help" id="help">WASD move · Shift run · Space jump · E bike · T tag · M map · Enter chat</div>
   <div class="touch" id="touch"><button data-key="KeyE">Bike</button><button data-key="Space">Jump</button></div>
 </div>
 <a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>

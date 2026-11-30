@@ -198,10 +198,10 @@ export function buildWorld(data, scene, uNight) {
     return [best, bx, bz];
   };
   const cl = [];
-  world.collide = (pos, r) => { // push a circle out of walls, in place
+  world.collide = (pos, r, y = 0) => { // push a circle out of walls, in place; anything above the roofline passes over
     for (let it = 0; it < 2; it++) for (const bi of near(pos.x, pos.z, r + 0.5, cl)) {
       const b = data.buildings[bi];
-      if (pos.x < b.bb[0] - r || pos.x > b.bb[2] + r || pos.z < b.bb[1] - r || pos.z > b.bb[3] + r) continue;
+      if (y > b.h - 0.5 || pos.x < b.bb[0] - r || pos.x > b.bb[2] + r || pos.z < b.bb[1] - r || pos.z > b.bb[3] + r) continue;
       const [d, px, pz] = nearestEdge(b, pos.x, pos.z), inside = inBuilding(b)(pos.x, pos.z);
       if (inside) { const l = d || 1e-3; pos.x = px + (px - pos.x) / l * r; pos.z = pz + (pz - pos.z) / l * r; }
       else if (d < r) { const l = d || 1e-3; pos.x = px + (pos.x - px) / l * r; pos.z = pz + (pos.z - pz) / l * r; }
