@@ -19,3 +19,18 @@ One file per building. Each default-exports `{ match, style, build }`:
 
 World units are metres: +x east, +z south, origin at the Bell Tower. `world.json` coordinates are tenths of a metre.
 See `hovd.js`, `ellt.js`, `arms.js`. Check the result with `tools/shot.mjs`.
+
+## Collision (known limitation)
+
+Collision comes only from the OpenStreetMap footprint, as one solid prism per building from the ground to a single
+height: `style.h` (or the map height), plus the tile-roof rise, or `style.solid` when set. Nothing made in `build(kit)`
+collides. Consequences:
+
+- Open space inside a footprint is solid. Players cannot walk under canopies, arcades or bridges that the map outline
+  includes (for example the Hawkins Hall drop-off canopy).
+- Volumes taller than the footprint height can be walked through from on top of it (for example Hillenbrand Hall's
+  towers from the commons roof, reachable with a charged jump). Set `solid` to block this, at the cost of making the
+  whole outline solid to that height.
+- Features placed outside the footprint (porticos, steps, glass corners) can be walked through.
+
+Supporting these needs per-volume collision for hand-built geometry, which does not exist yet.

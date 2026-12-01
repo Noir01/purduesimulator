@@ -244,6 +244,8 @@ export function buildWorld(data, scene, uNight) {
     return [best, bx, bz];
   };
   const cl = [];
+  // Collision is the OpenStreetMap footprint extruded to one height (b.h) per building. Geometry from src/buildings/*.js
+  // is visual only, so open space inside a footprint (canopies, arcades) is solid. See src/buildings/README.md.
   world.collide = (pos, r, y = 0) => { // push a circle out of walls, in place; anything above the roofline passes over
     for (let it = 0; it < 2; it++) for (const bi of near(pos.x, pos.z, r + 0.5, cl)) {
       const b = data.buildings[bi];

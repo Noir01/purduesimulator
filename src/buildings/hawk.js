@@ -10,6 +10,7 @@ const A = [181.5, 446.2, 198.8, 492.5], B = [214.1, 477.8, 229.6, 541.7], C = [1
 export default {
   match: 'Hawkins Hall',
   // the OSM outline (both slabs, link and canopy in one polygon) becomes a low paved plinth; the volumes are built below
+  // known limitation: `solid` applies to the whole outline, so the open drop-off canopy cannot be walked under
   style: { wall: CONC, trim: CONC, roof: 0xb5afa3, h: 0.6, solid: EAVE, floors: 1, bay: 999, base: 0, top: 0 },
   build({ at, box, poly, put, THREE }) {
     for (const r of [A, B, C]) {
