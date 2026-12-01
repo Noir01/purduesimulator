@@ -1,6 +1,12 @@
 // Production server: static files from dist/ plus a tiny WebSocket presence relay at /ws.
-const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib');
-const { WebSocketServer } = require('ws');
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
+import { WebSocketServer } from 'ws';
+
+const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
 const ROOT = path.join(__dirname, 'dist'), PORT = +process.env.PORT || 3000;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
