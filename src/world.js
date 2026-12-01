@@ -240,8 +240,8 @@ export function buildWorld(data, scene, uNight) {
     const tree = {
       x: data.treeInstances[i],
       z: data.treeInstances[i + 1],
-      r: Math.min(0.6, 0.25 + 0.04 * data.treeInstances[i + 2]),
-      h: data.treeInstances[i + 3] * (kind === 1 ? 1 : 0.42),
+      r: 0.26 * (0.55 + 0.12 * data.treeInstances[i + 2]),
+      h: data.treeInstances[i + 3] * (kind === 1 ? 0.25 : 0.42),
     };
     const k = key(Math.floor(tree.x / TREE_CELL), Math.floor(tree.z / TREE_CELL));
     if (!treeGrid.has(k)) treeGrid.set(k, []);
