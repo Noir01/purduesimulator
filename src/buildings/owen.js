@@ -38,9 +38,8 @@ export default {
         const o = at(xo, z, dir, 0);
         box(o, STONE, 4.8, H + 0.9, 1.6, 0, 0, 0.3); // limestone stair tower standing out of the wall
         box(o, PANE, 2.9, H - 3.6, 0.2, 0, 3.6, 1.05);
-        for (let k = 1; k < 4; k++) box(o, STONE, 2.9, 0.22, 0.3, 0, G + k * FH - 0.9, 1.05);
         box(o, DOOR, 2.3, 2.3, 0.2, 0, 1, 1.08);
-        box(o, STONE, 4.4, 1, 2.6, 0, 0, 2.3); box(o, STONE, 3.6, 0.5, 1.2, 0, 0, 4.1); // landing and steps
+        box(o, STONE, 4.4, 1, 2.6, 0, 0, 2.3); // landing
         if (i === 1) { // the middle stair crosses the wing: tower on the courtyard side and a roof penthouse
           box(at(xi, z, -dir, 0), STONE, 4.6, H + 0.9, 1.2, 0, 0, 0.3);
           box(o, STONE, 5.2, 2.3, x1 - x0 - 1.5, 0, H + 0.35, -(x1 - x0) / 2);
