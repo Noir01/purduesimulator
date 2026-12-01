@@ -180,6 +180,7 @@ export function buildWorld(data, scene, uNight) {
       b.h += rise; // players land on the raised roof deck
     } else fillPoly(bg, b.p, b.i, b.h, roofCol);
     while (bg.st.length < bg.uv.length) bg.st.push(0, 0); // roofs carry no window style
+    if (st?.solid) b.h = st.solid; // hand-built volumes stand on a low footprint: collide up to their real height
   });
   const bmat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   bmat.defines = { USE_UV: '' };
