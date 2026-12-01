@@ -5,17 +5,16 @@ const LIME = 0xd9cfb8, RED = 0x8c4a36, DEEP = 0x7c3f30, ORANGE = 0xa35f40, SLATE
 export const CAMPUS = { trim: LIME, roof: SLATE, base: 1.3, top: 0.9, win: 0, pil: 0, fh: 3.9, bay: 3.3 };
 const TILE = 0x9c4b36;
 // Collegiate red brick with limestone trim and a red clay-tile hipped roof (Hovde, Physics, EE, ME, ...).
-const CLASSIC = { wall: RED, roof: TILE, tile: 2.6, base: 1.8, top: 1.0 };
-export const STYLES = [
-  ['Hovde', { ...CLASSIC, h: 17, floors: 4, base: 3.2, wall: 0x93503a }],
-  ['Elliott Hall', { wall: 0x8a4633, h: 21, floors: 3, win: 1, pil: 1, bay: 4.2, base: 4.5, top: 1.4, roof: 0x8d4a3a }],
+export const CLASSIC = { wall: RED, roof: TILE, tile: 2.6, base: 1.8, top: 1.0 };
+// One file per building in ./buildings (style plus hand-built features); those take precedence over this table.
+export const BUILDINGS = Object.values(import.meta.glob('./buildings/*.js', { eager: true })).map(m => m.default);
+const TABLE = [
   ['Mechanical Engineering', { ...CLASSIC, wall: 0x96503a, floors: 4, win: 1, bay: 3.0 }],
   ['Materials Science and Electrical', { ...CLASSIC, wall: 0x8e4d3a, floors: 4, base: 5.2, top: 1.2, bay: 3.6 }],
   ['Hall of Electrical Engineering', { ...CLASSIC, floors: 4, win: 1, bay: 3.0 }],
   ['Physics Building', { ...CLASSIC, wall: 0x99523b, floors: 4, win: 1, pil: 1, bay: 3.4, base: 3.6 }],
   ['Forney', { wall: DEEP, floors: 5, base: 1.5, top: 0.8, bay: 3.0 }],
   ['Hampton', { wall: 0x8a4a38, floors: 5, win: 1, pil: 1, bay: 2.8, base: 3.8, top: 1.2 }],
-  ['Armstrong Hall', { wall: 0x9a5840, floors: 3, win: 2, base: 0.8, top: 1.6, fh: 4.6, roof: 0x5a3a30 }],
   ['Potter', { wall: 0x8f4f3b, floors: 5, win: 2, base: 1.0, top: 1.4 }],
   ['Wilmeth', { wall: 0x93513b, h: 19, floors: 4, win: 1, pil: 1, bay: 3.2, base: 2.0, top: 1.4 }],
   ['Wetherill', { ...CLASSIC, floors: 5, base: 3.8, win: 1, bay: 3.0 }],
@@ -36,8 +35,9 @@ export const STYLES = [
   ['Beering', { wall: DEEP, win: 2 }],
   ['Parking Garage', { wall: 0xb9b2a4, trim: 0xa8a297, win: 2, base: 1.1, top: 1.1, fh: 3.1, roof: 0x8a8a88 }],
 ];
+const STYLES = () => [...BUILDINGS.filter(m => m.style).map(m => [m.match, m.style]), ...TABLE];
 export function styleFor(b) {
   if (!b.n) return null;
-  for (const [key, s] of STYLES) if (b.n.includes(key)) return { ...CAMPUS, ...s };
+  for (const [key, s] of STYLES()) if (b.n.includes(key)) return { ...CAMPUS, ...s };
   return null;
 }

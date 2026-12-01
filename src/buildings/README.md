@@ -1,0 +1,21 @@
+# Buildings
+
+One file per building. Each default-exports `{ match, style, build }`:
+
+- `match`: substring of the building's OpenStreetMap name in `public/data/world.json` (`buildings[].n`).
+- `style`: facade of the extruded footprint. Keys (all optional, defaults in `CAMPUS` in `../styles.js`):
+  `wall`, `trim`, `roof` (hex colours), `h` (height override, m), `floors`, `fh` (floor height), `bay` (window spacing),
+  `base` / `top` (limestone base course / cornice height), `win` (0 punched, 1 tall, 2 ribbon, 3 glass curtain wall, 4 arched),
+  `pil` (1 = limestone pilasters between bays), `tile` (hipped clay-tile roof, inset in metres). Spread `CLASSIC` for
+  the red-brick, limestone, red-tile-roof look.
+- `build(kit)`: optional hand-built extras, merged into one mesh (visual only, no collision). Kit:
+  - `at(x, z, ox, oz)`: local frame at world point `(x, z)` whose +z points along the outward direction `(ox, oz)`; +x runs along the facade.
+  - `box(o, hex, w, h, d, x, y, z)`: box centred at local `(x, z)`, bottom at `y`.
+  - `cyl(o, hex, r, h, x, y, z)`: vertical cylinder, bottom at `y`.
+  - `prism(o, hex, [[x, y], ...], depth, x, y, z)`: profile drawn in the facade plane, extruded `depth` along local +z.
+  - `poly(hex, [[x, z], ...], y0, h)`: world-space footprint extruded from `y0` up by `h`.
+  - `tris(hex, [[x, y, z], ...])`: flat triangles from world-space points (sloped roofs, canopies).
+  - `put(geometry, hex, o, x, y, z)`: any three.js geometry; `THREE`, and colours `LIME`, `GLASS`, `COPPER`, `BRICK`, `STEP`.
+
+World units are metres: +x east, +z south, origin at the Bell Tower. `world.json` coordinates are tenths of a metre.
+See `hovd.js`, `ellt.js`, `arms.js`. Check the result with `tools/shot.mjs`.

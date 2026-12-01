@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { BUILDINGS } from './styles.js';
 
-// Hand-placed features on buildings around the Engineering Mall, merged into one mesh.
+// Hand-built features from ./buildings/*.js, merged into one mesh (visual only, no collision).
 const LIME = 0xd9cfb8, GLASS = 0x3d5a70, COPPER = 0x6e4034, BRICK = 0x8a4633, STEP = 0xbdb6a8;
 
 export function buildCampus(scene) {
@@ -20,30 +21,16 @@ export function buildCampus(scene) {
     put(new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false }), hex, o, x, y, z);
   };
 
-  // Hovde Hall: limestone portico, six columns under a pediment, steps down to the mall
-  const hv = at(-22.5, -117, 0.78, -0.62);
-  box(hv, LIME, 17, 3.4, 5.5, 0, 0, 1.2);
-  for (let i = 0; i < 6; i++) put(new THREE.CylinderGeometry(0.55, 0.62, 9.6, 10), LIME, hv, -6.75 + i * 2.7, 8.2, 3.2);
-  box(hv, LIME, 17, 1.3, 5.5, 0, 13, 1.2);
-  prism(hv, LIME, [[-9, 0], [9, 0], [0, 3.6]], 5.9, 0, 14.3, -1.6);
-  box(hv, 0x1f2a33, 13, 8.6, 0.3, 0, 3.6, -1.3);
-  for (let i = 0; i < 7; i++) box(hv, STEP, 13, 0.5, 0.9, 0, 3 - i * 0.5, 4.4 + i * 0.9);
-
-  // Elliott Hall of Music: the tall stage house behind the rounded auditorium
-  const el = at(-58, -88, 0.78, -0.62);
-  box(el, BRICK, 44, 34, 17, 0, 0, -6);
-  box(el, LIME, 44.4, 1.2, 17.4, 0, 34, -6);
-  for (const y of [14, 24]) box(el, LIME, 44.3, 0.6, 17.3, 0, y, -6);
-
-  // Armstrong Hall: glass atrium at the east corner under the swept-up copper roof
-  const ar = at(-10, -401, 0.8, 0.6);
-  const tip = [[-17, -427], [2, -401], [4, -398], [-3, -396], [-27, -377]], gs = new THREE.Shape(); // footprint corner, pushed out past the brick
-  tip.forEach(([x, z], i) => { const px = -9 + (x + 9) * 1.05, py = -(-400 + (z + 400) * 1.05); i ? gs.lineTo(px, py) : gs.moveTo(px, py); });
-  put(new THREE.ExtrudeGeometry(gs, { depth: 15, bevelEnabled: false }).rotateX(-Math.PI / 2), GLASS, { x: 0, z: 0, ang: 0 }, 0, 0, 0);
-  const roof = new THREE.BufferGeometry();
-  const A = [-34, 17, -18], B = [-30, 17, 12], C = [12, 17.5, -24], T = [14, 29, 10];
-  roof.setAttribute('position', new THREE.Float32BufferAttribute([...A, ...B, ...T, ...A, ...T, ...C], 3)); roof.computeVertexNormals();
-  put(roof, COPPER, ar, 0, 0, 0);
+  const cyl = (o, hex, r, h, x, y, z) => put(new THREE.CylinderGeometry(r, r, h, 12), hex, o, x, y + h / 2, z);
+  // extrude a world-space footprint [[x, z], ...] from y0 up by h (flat-topped volume: wings, atriums, towers)
+  const poly = (hex, pts, y0, h) => {
+    const s = new THREE.Shape(); pts.forEach(([x, z], i) => i ? s.lineTo(x, -z) : s.moveTo(x, -z));
+    put(new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2), hex, { x: 0, z: 0, ang: 0 }, 0, y0, 0);
+  };
+  // flat triangles from world-space points [[x, y, z], ...] (sloped roofs, canopies)
+  const tris = (hex, pts) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3)); g.computeVertexNormals(); put(g, hex, { x: 0, z: 0, ang: 0 }, 0, 0, 0); };
+  const kit = { THREE, at, put, box, cyl, prism, poly, tris, LIME, GLASS, COPPER, BRICK, STEP };
+  for (const m of BUILDINGS) m.build?.(kit);
 
   const geo = new THREE.BufferGeometry(), n = parts.reduce((a, g) => a + g.attributes.position.count, 0);
   for (const k of ['position', 'normal', 'color']) {
