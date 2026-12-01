@@ -160,7 +160,7 @@ export function buildWorld(data, scene, uNight) {
         bg.tri(a, c, d, roofCol, nn); bg.tri(a, d, e, roofCol, nn); bg.uv.push(...NOWIN);
       }
       fillPoly(bg, top, null, b.h + rise, roofCol);
-    } else if (st?.tile) {
+    } else if (st?.tile && !b.i) {
       // hipped clay-tile roof: slope in from the eaves to a flat top
       const r = []; for (let i = 0; i < b.p.length; i += 2) { const m = r.length; if (!m || Math.hypot(b.p[i] - r[m - 2], b.p[i + 1] - r[m - 1]) > 0.3) r.push(b.p[i], b.p[i + 1]); }
       let n = r.length / 2; if (Math.hypot(r[0] - r[2 * n - 2], r[1] - r[2 * n - 1]) < 0.3) { r.length -= 2; n--; }
@@ -177,7 +177,7 @@ export function buildWorld(data, scene, uNight) {
         bg.tri(a, c, d, roofCol, nn); bg.tri(a, d, f, roofCol, nn); bg.uv.push(...NOWIN);
       }
       try { fillPoly(bg, top, null, b.h + rise, roofCol); } catch { fillPoly(bg, b.p, null, b.h, roofCol); }
-      if (b.i) fillPoly(bg, b.p, b.i, b.h, roofCol);
+      b.h += rise; // players land on the raised roof deck
     } else fillPoly(bg, b.p, b.i, b.h, roofCol);
     while (bg.st.length < bg.uv.length) bg.st.push(0, 0); // roofs carry no window style
   });

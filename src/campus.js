@@ -37,7 +37,9 @@ export function buildCampus(scene) {
 
   // Armstrong Hall: glass atrium at the east corner under the swept-up copper roof
   const ar = at(-10, -401, 0.8, 0.6);
-  box(ar, GLASS, 20, 15, 16, -4, 0, -6);
+  const tip = [[-17, -427], [2, -401], [4, -398], [-3, -396], [-27, -377]], gs = new THREE.Shape(); // footprint corner, pushed out past the brick
+  tip.forEach(([x, z], i) => { const px = -9 + (x + 9) * 1.05, py = -(-400 + (z + 400) * 1.05); i ? gs.lineTo(px, py) : gs.moveTo(px, py); });
+  put(new THREE.ExtrudeGeometry(gs, { depth: 15, bevelEnabled: false }).rotateX(-Math.PI / 2), GLASS, { x: 0, z: 0, ang: 0 }, 0, 0, 0);
   const roof = new THREE.BufferGeometry();
   const A = [-34, 17, -18], B = [-30, 17, 12], C = [12, 17.5, -24], T = [14, 29, 10];
   roof.setAttribute('position', new THREE.Float32BufferAttribute([...A, ...B, ...T, ...A, ...T, ...C], 3)); roof.computeVertexNormals();
