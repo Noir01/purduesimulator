@@ -244,7 +244,6 @@ def main():
         x, z = (lon - LON0) * KX, -(lat - LAT0) * KZ
         object_id = int(number(attributes.get("OBJECTID")) or index)
         arboretum.append((object_id, x, z, radius, height, kind))
-        arboretum_grid.setdefault(grid_key(x, z, TREE_CELL), []).append((x, z))
 
     def near_arboretum(x, z):
         min_x, min_z = grid_key(x - 4, z - 4, TREE_CELL)
@@ -269,6 +268,8 @@ def main():
             else:
                 arb_road += 1
             continue
+        clean_x, clean_z = round(position[0] * 10) / 10, round(position[1] * 10) / 10
+        arboretum_grid.setdefault(grid_key(clean_x, clean_z, TREE_CELL), []).append((clean_x, clean_z))
         add_tree(*position, radius, height, kind)
         arb_kept += 1
         arb_moved += int(moved)
@@ -286,6 +287,10 @@ def main():
                 osm_building += 1
             else:
                 osm_road += 1
+            continue
+        clean_x, clean_z = round(position[0] * 10) / 10, round(position[1] * 10) / 10
+        if near_arboretum(clean_x, clean_z):
+            osm_duplicate += 1
             continue
         radius, height = random_tree_size(index // 2)
         add_tree(*position, radius, height, 0)
