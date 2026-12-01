@@ -22,9 +22,9 @@ See `hovd.js`, `ellt.js`, `arms.js`. Check the result with `tools/shot.mjs`.
 
 ## Collision (known limitation)
 
-Collision comes only from the OpenStreetMap footprint, as one solid prism per building from the ground to a single
+Building collision comes only from the OpenStreetMap footprint, as one solid prism per building from the ground to a single
 height: `style.h` (or the map height), plus the tile-roof rise, or `style.solid` when set. Nothing made in `build(kit)`
-collides. Consequences:
+collides. Tree trunks collide; shrubs and crowns do not. Consequences:
 
 - Open space inside a footprint is solid. Players cannot walk under canopies, arcades or bridges that the map outline
   includes (for example the Hawkins Hall drop-off canopy).

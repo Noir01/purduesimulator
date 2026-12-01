@@ -57,7 +57,10 @@ export function pointInPoly(p, x, z) {
 }
 
 export async function loadWorld(onProgress) {
-  const res = await fetch('data/world.json');
+  const [res, treeData] = await Promise.all([
+    fetch('data/world.json'),
+    fetch('data/trees.json').then(r => r.ok ? r.json() : null).catch(() => null),
+  ]);
   const total = +res.headers.get('content-length') || 0;
   let data;
   if (res.body && total) {
@@ -67,6 +70,14 @@ export async function loadWorld(onProgress) {
   } else data = await res.json();
   onProgress?.(1);
   const m = a => { for (let i = 0; i < a.length; i++) a[i] /= 10; return a; };
+  const treeValues = Array.isArray(treeData?.t) ? treeData.t : [];
+  data.treeInstances = treeValues.slice(0, Math.floor(treeValues.length / 5) * 5);
+  for (let i = 0; i < data.treeInstances.length; i += 5) {
+    data.treeInstances[i] /= 10;
+    data.treeInstances[i + 1] /= 10;
+    data.treeInstances[i + 2] /= 10;
+    data.treeInstances[i + 3] /= 10;
+  }
   for (const b of data.buildings) { m(b.p); b.i?.forEach(m); }
   for (const r of data.roads) m(r.p);
   for (const a of data.areas) m(a.p);
@@ -222,6 +233,20 @@ export function buildWorld(data, scene, uNight) {
       const k = key(cx, cz); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(bi);
     }
   });
+  const TREE_CELL = 8, treeGrid = new Map();
+  for (let i = 0; i + 4 < (data.treeInstances || []).length; i += 5) {
+    const kind = data.treeInstances[i + 4];
+    if (kind !== 0 && kind !== 1) continue;
+    const tree = {
+      x: data.treeInstances[i],
+      z: data.treeInstances[i + 1],
+      r: 0.26 * (0.55 + 0.12 * data.treeInstances[i + 2]),
+      h: data.treeInstances[i + 3] * (kind === 1 ? 0.25 : 0.42),
+    };
+    const k = key(Math.floor(tree.x / TREE_CELL), Math.floor(tree.z / TREE_CELL));
+    if (!treeGrid.has(k)) treeGrid.set(k, []);
+    treeGrid.get(k).push(tree);
+  }
   const near = (x, z, r, out) => {
     out.length = 0;
     for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++) for (let cz = Math.floor((z - r) / CELL); cz <= Math.floor((z + r) / CELL); cz++) {
@@ -246,13 +271,26 @@ export function buildWorld(data, scene, uNight) {
   const cl = [];
   // Collision is the OpenStreetMap footprint extruded to one height (b.h) per building. Geometry from src/buildings/*.js
   // is visual only, so open space inside a footprint (canopies, arcades) is solid. See src/buildings/README.md.
-  world.collide = (pos, r, y = 0) => { // push a circle out of walls, in place; anything above the roofline passes over
-    for (let it = 0; it < 2; it++) for (const bi of near(pos.x, pos.z, r + 0.5, cl)) {
-      const b = data.buildings[bi];
-      if (y > b.h - 0.5 || pos.x < b.bb[0] - r || pos.x > b.bb[2] + r || pos.z < b.bb[1] - r || pos.z > b.bb[3] + r) continue;
-      const [d, px, pz] = nearestEdge(b, pos.x, pos.z), inside = inBuilding(b)(pos.x, pos.z);
-      if (inside) { const l = d || 1e-3; pos.x = px + (px - pos.x) / l * r; pos.z = pz + (pz - pos.z) / l * r; }
-      else if (d < r) { const l = d || 1e-3; pos.x = px + (pos.x - px) / l * r; pos.z = pz + (pos.z - pz) / l * r; }
+  world.collide = (pos, r, y = 0) => { // push a circle out of walls and trunks, in place
+    for (let it = 0; it < 2; it++) {
+      for (const bi of near(pos.x, pos.z, r + 0.5, cl)) {
+        const b = data.buildings[bi];
+        if (y > b.h - 0.5 || pos.x < b.bb[0] - r || pos.x > b.bb[2] + r || pos.z < b.bb[1] - r || pos.z > b.bb[3] + r) continue;
+        const [d, px, pz] = nearestEdge(b, pos.x, pos.z), inside = inBuilding(b)(pos.x, pos.z);
+        if (inside) { const l = d || 1e-3; pos.x = px + (px - pos.x) / l * r; pos.z = pz + (pz - pos.z) / l * r; }
+        else if (d < r) { const l = d || 1e-3; pos.x = px + (pos.x - px) / l * r; pos.z = pz + (pos.z - pz) / l * r; }
+      }
+      const cx = Math.floor(pos.x / TREE_CELL), cz = Math.floor(pos.z / TREE_CELL);
+      for (let x = cx - 1; x <= cx + 1; x++) for (let z = cz - 1; z <= cz + 1; z++) {
+        for (const tree of treeGrid.get(key(x, z)) || []) {
+          if (y >= tree.h) continue;
+          const dx = pos.x - tree.x, dz = pos.z - tree.z, min = r + tree.r, d2 = dx * dx + dz * dz;
+          if (d2 >= min * min) continue;
+          const d = Math.sqrt(d2);
+          if (d) { pos.x = tree.x + dx / d * min; pos.z = tree.z + dz / d * min; }
+          else { pos.x = tree.x + min; pos.z = tree.z; }
+        }
+      }
     }
   };
   const named = data.buildings.filter(b => b.n), namedAreas = data.areas.filter(a => a.n);
@@ -273,32 +311,57 @@ export function buildWorld(data, scene, uNight) {
   };
 
   // ---- trees
-  const trees = [];
-  for (let i = 0; i < data.trees.length; i += 2) trees.push(data.trees[i], data.trees[i + 1]);
-  let seedN = 1;
-  for (const a of data.areas) {
-    if (a.k !== 'wood' && a.k !== 'scrub') continue;
-    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-    for (let i = 0; i < a.p.length; i += 2) { x0 = Math.min(x0, a.p[i]); x1 = Math.max(x1, a.p[i]); z0 = Math.min(z0, a.p[i + 1]); z1 = Math.max(z1, a.p[i + 1]); }
-    const count = Math.min(400, Math.floor((x1 - x0) * (z1 - z0) / (a.k === 'wood' ? 110 : 260)));
-    for (let i = 0; i < count && trees.length < 18000; i++) {
-      const x = x0 + hash(seedN++) * (x1 - x0), z = z0 + hash(seedN++) * (z1 - z0);
-      if (pointInPoly(a.p, x, z) && !world.buildingAt(x, z)) trees.push(x, z);
-    }
+  const broadleaf = [], conifers = [], shrubs = [], trunks = [];
+  for (let i = 0; i + 4 < data.treeInstances.length; i += 5) {
+    const tree = { x: data.treeInstances[i], z: data.treeInstances[i + 1], r: data.treeInstances[i + 2], h: data.treeInstances[i + 3], kind: data.treeInstances[i + 4], seed: i / 5 };
+    if (tree.kind === 2) shrubs.push(tree);
+    else if (tree.kind === 1) { conifers.push(tree); trunks.push(tree); }
+    else { broadleaf.push(tree); trunks.push(tree); }
   }
-  const nT = trees.length / 2;
-  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.26, 1, 5).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0x5a4433 }), nT);
-  const crownGeo = new THREE.IcosahedronGeometry(1, 1).translate(0, 1, 0);
-  const crown = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ flatShading: true }), nT);
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
-  for (let i = 0; i < nT; i++) {
-    const x = trees[2 * i], z = trees[2 * i + 1], a = hash(i * 3 + 1), b = hash(i * 3 + 2), c = hash(i * 3 + 3);
-    const h = 5 + a * 6, w = 2.4 + b * 2.4, th = h * 0.42;
-    M.compose(P.set(x, 0, z), Q.identity(), S.set(1 + a, th, 1 + a)); trunk.setMatrixAt(i, M);
-    M.compose(P.set(x, th - 0.4, z), Q.setFromAxisAngle(Y, c * 6.28), S.set(w, (h - th) * 0.5 + 0.2, w)); crown.setMatrixAt(i, M);
-    crown.setColorAt(i, col.setHSL(0.24 + c * 0.1, 0.42 + a * 0.15, 0.24 + b * 0.1));
+  const colorTree = (mesh, i, tree, palette) => {
+    const a = hash(tree.seed * 3 + 1), b = hash(tree.seed * 3 + 2), c = hash(tree.seed * 3 + 3);
+    if (palette === 'conifer') col.setHSL(0.36 + c * 0.06, 0.3 + a * 0.1, 0.16 + b * 0.06);
+    else if (palette === 'shrub') col.setHSL(0.24 + c * 0.1, 0.42 + a * 0.15, 0.19 + b * 0.08);
+    else col.setHSL(0.24 + c * 0.1, 0.42 + a * 0.15, 0.24 + b * 0.1);
+    mesh.setColorAt(i, col);
+  };
+  if (trunks.length) {
+    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.26, 1, 5).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0x5a4433 }), trunks.length);
+    for (let i = 0; i < trunks.length; i++) {
+      const tree = trunks[i], trunkHeight = tree.h * (tree.kind === 1 ? 0.25 : 0.42), width = 0.55 + tree.r * 0.12;
+      M.compose(P.set(tree.x, 0, tree.z), Q.identity(), S.set(width, trunkHeight, width));
+      trunk.setMatrixAt(i, M);
+    }
+    trunk.instanceMatrix.needsUpdate = true; trunk.castShadow = true; world.group.add(trunk);
   }
-  trunk.castShadow = crown.castShadow = true; world.group.add(trunk, crown);
+  if (broadleaf.length) {
+    const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1).translate(0, 1, 0), new THREE.MeshLambertMaterial({ flatShading: true }), broadleaf.length);
+    for (let i = 0; i < broadleaf.length; i++) {
+      const tree = broadleaf[i], trunkHeight = tree.h * 0.42, turn = hash(tree.seed * 3 + 3) * 6.28;
+      M.compose(P.set(tree.x, trunkHeight, tree.z), Q.setFromAxisAngle(Y, turn), S.set(tree.r, (tree.h - trunkHeight) * 0.5 + 0.2, tree.r));
+      crown.setMatrixAt(i, M); colorTree(crown, i, tree, 'broadleaf');
+    }
+    crown.instanceMatrix.needsUpdate = true; crown.instanceColor.needsUpdate = true; crown.castShadow = true; world.group.add(crown);
+  }
+  if (conifers.length) {
+    const crown = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 7), new THREE.MeshLambertMaterial({ flatShading: true }), conifers.length);
+    for (let i = 0; i < conifers.length; i++) {
+      const tree = conifers[i], trunkHeight = tree.h * 0.25, crownHeight = tree.h - 0.6 * trunkHeight;
+      M.compose(P.set(tree.x, 0.35 * trunkHeight + crownHeight / 2, tree.z), Q.identity(), S.set(tree.r, crownHeight, tree.r));
+      crown.setMatrixAt(i, M); colorTree(crown, i, tree, 'conifer');
+    }
+    crown.instanceMatrix.needsUpdate = true; crown.instanceColor.needsUpdate = true; crown.castShadow = true; world.group.add(crown);
+  }
+  if (shrubs.length) {
+    const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0).translate(0, 1, 0), new THREE.MeshLambertMaterial({ flatShading: true }), shrubs.length);
+    for (let i = 0; i < shrubs.length; i++) {
+      const tree = shrubs[i];
+      M.compose(P.set(tree.x, 0, tree.z), Q.identity(), S.set(tree.r, tree.h / 2, tree.r));
+      crown.setMatrixAt(i, M); colorTree(crown, i, tree, 'shrub');
+    }
+    crown.instanceMatrix.needsUpdate = true; crown.instanceColor.needsUpdate = true; crown.castShadow = true; world.group.add(crown);
+  }
 
   // ---- path lamps
   const lamps = [];

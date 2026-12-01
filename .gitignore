@@ -1,6 +1,7 @@
 node_modules
 dist
 tools/raw.json
+tools/arboretum.json
 board.json
 .wrangler
 .dev.vars
