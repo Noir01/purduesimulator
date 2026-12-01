@@ -3,22 +3,23 @@
   "version": "1.0.0",
   "description": "A walkable, stylised Purdue West Lafayette campus in the browser.",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "vite --mode node",
+    "build": "vite build --mode node",
     "start": "node server.js",
     "data": "python3 tools/build_world.py",
-    "preview": "vite build && wrangler dev",
-    "deploy": "vite build && wrangler deploy"
+    "preview": "cf dev",
+    "deploy": "cf deploy"
   },
   "license": "ISC",
-  "type": "commonjs",
+  "type": "module",
   "dependencies": {
     "three": "^0.187.0",
     "ws": "^8.23.1"
   },
   "devDependencies": {
-    "vite": "^8.4.0",
-    "wrangler": "^4.169.1"
+    "@cloudflare/vite-plugin": "2.0.0-rc.7",
+    "cf": "1.0.0-rc.7",
+    "vite": "^8.4.0"
   },
   "private": true
 }

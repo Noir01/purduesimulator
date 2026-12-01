@@ -5,3 +5,4 @@ board.json
 .wrangler
 .dev.vars
 shots
+.cloudflare/
