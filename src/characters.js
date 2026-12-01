@@ -36,9 +36,9 @@ export class Characters {
     const swing = Math.sin(phase) * 0.85 * amp, bob = riding ? 0.18 : Math.abs(Math.cos(phase)) * 0.05 * amp;
     PARTS.forEach((part, k) => {
       let ang = swing * part.sw;
-      if (riding) ang = part.leg ? -0.9 + Math.sin(phase + (part.sw > 0 ? 0 : Math.PI)) * 0.45 : part.sw ? -1.05 : 0.18;
+      if (riding) ang = part.leg ? 0.55 + Math.sin(phase + (part.sw > 0 ? 0 : Math.PI)) * 0.4 : part.sw ? 1.0 : -0.18; // +x rotation swings limbs forward (-z)
       M.makeTranslation(x, y + bob, z); M.multiply(A.makeRotationY(yaw));
-      M.multiply(A.makeTranslation(part.p[0], part.p[1], part.p[2]));
+      M.multiply(A.makeTranslation(part.p[0], part.p[1], part.p[2] + (riding ? 0.3 : 0))); // riders sit over the seat, behind the bike's centre
       if (ang) M.multiply(A.makeRotationX(ang));
       M.multiply(A.makeTranslation(part.o[0], part.o[1], part.o[2])); M.scale(X.set(part.s[0], part.s[1], part.s[2]));
       this.meshes[k].setMatrixAt(i, M);
