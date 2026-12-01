@@ -233,6 +233,20 @@ export function buildWorld(data, scene, uNight) {
       const k = key(cx, cz); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(bi);
     }
   });
+  const TREE_CELL = 8, treeGrid = new Map();
+  for (let i = 0; i + 4 < (data.treeInstances || []).length; i += 5) {
+    const kind = data.treeInstances[i + 4];
+    if (kind !== 0 && kind !== 1) continue;
+    const tree = {
+      x: data.treeInstances[i],
+      z: data.treeInstances[i + 1],
+      r: Math.min(0.6, 0.25 + 0.04 * data.treeInstances[i + 2]),
+      h: data.treeInstances[i + 3] * (kind === 1 ? 1 : 0.42),
+    };
+    const k = key(Math.floor(tree.x / TREE_CELL), Math.floor(tree.z / TREE_CELL));
+    if (!treeGrid.has(k)) treeGrid.set(k, []);
+    treeGrid.get(k).push(tree);
+  }
   const near = (x, z, r, out) => {
     out.length = 0;
     for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++) for (let cz = Math.floor((z - r) / CELL); cz <= Math.floor((z + r) / CELL); cz++) {
@@ -257,13 +271,26 @@ export function buildWorld(data, scene, uNight) {
   const cl = [];
   // Collision is the OpenStreetMap footprint extruded to one height (b.h) per building. Geometry from src/buildings/*.js
   // is visual only, so open space inside a footprint (canopies, arcades) is solid. See src/buildings/README.md.
-  world.collide = (pos, r, y = 0) => { // push a circle out of walls, in place; anything above the roofline passes over
-    for (let it = 0; it < 2; it++) for (const bi of near(pos.x, pos.z, r + 0.5, cl)) {
-      const b = data.buildings[bi];
-      if (y > b.h - 0.5 || pos.x < b.bb[0] - r || pos.x > b.bb[2] + r || pos.z < b.bb[1] - r || pos.z > b.bb[3] + r) continue;
-      const [d, px, pz] = nearestEdge(b, pos.x, pos.z), inside = inBuilding(b)(pos.x, pos.z);
-      if (inside) { const l = d || 1e-3; pos.x = px + (px - pos.x) / l * r; pos.z = pz + (pz - pos.z) / l * r; }
-      else if (d < r) { const l = d || 1e-3; pos.x = px + (pos.x - px) / l * r; pos.z = pz + (pos.z - pz) / l * r; }
+  world.collide = (pos, r, y = 0) => { // push a circle out of walls and trunks, in place
+    for (let it = 0; it < 2; it++) {
+      for (const bi of near(pos.x, pos.z, r + 0.5, cl)) {
+        const b = data.buildings[bi];
+        if (y > b.h - 0.5 || pos.x < b.bb[0] - r || pos.x > b.bb[2] + r || pos.z < b.bb[1] - r || pos.z > b.bb[3] + r) continue;
+        const [d, px, pz] = nearestEdge(b, pos.x, pos.z), inside = inBuilding(b)(pos.x, pos.z);
+        if (inside) { const l = d || 1e-3; pos.x = px + (px - pos.x) / l * r; pos.z = pz + (pz - pos.z) / l * r; }
+        else if (d < r) { const l = d || 1e-3; pos.x = px + (pos.x - px) / l * r; pos.z = pz + (pos.z - pz) / l * r; }
+      }
+      const cx = Math.floor(pos.x / TREE_CELL), cz = Math.floor(pos.z / TREE_CELL);
+      for (let x = cx - 1; x <= cx + 1; x++) for (let z = cz - 1; z <= cz + 1; z++) {
+        for (const tree of treeGrid.get(key(x, z)) || []) {
+          if (y >= tree.h) continue;
+          const dx = pos.x - tree.x, dz = pos.z - tree.z, min = r + tree.r, d2 = dx * dx + dz * dz;
+          if (d2 >= min * min) continue;
+          const d = Math.sqrt(d2);
+          if (d) { pos.x = tree.x + dx / d * min; pos.z = tree.z + dz / d * min; }
+          else { pos.x = tree.x + min; pos.z = tree.z; }
+        }
+      }
     }
   };
   const named = data.buildings.filter(b => b.n), namedAreas = data.areas.filter(a => a.n);
