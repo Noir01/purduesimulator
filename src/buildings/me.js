@@ -1,5 +1,3 @@
-import { CLASSIC } from '../styles.js';
-
 // Mechanical Engineering: 1930s red-brick block with a tile roof and a limestone arched door facing the Purdue Mall,
 // plus the 2011 Gatewood Wing at the south-west end (flat roof, dark metal cornice, limestone arch at its west corner,
 // skylights over the Hollander Atrium). Footprint from world.json, in metres.
@@ -19,7 +17,8 @@ const arch = (r, w, n = 10) => { // half-ring profile: outer radius r, thickness
 
 export default {
   match: 'Mechanical Engineering',
-  style: { ...CLASSIC, wall: WALL, h: H, floors: 4, win: 1, bay: 3.2, base: 1.0, top: 1.0 },
+  // CLASSIC's roof values written out: in the built bundle ../styles.js is not initialised yet when this module runs
+  style: { wall: WALL, roof: 0x9c4b36, tile: 2.6, h: H, floors: 4, win: 1, bay: 3.2, base: 1.0, top: 1.0 },
   build({ at, box, prism, poly, put, THREE, LIME, GLASS, STEP }) {
     // limestone belt courses: water table above the ground floor on every long wall, sill band under the top floor
     for (let i = 0; i < P.length; i++) {
