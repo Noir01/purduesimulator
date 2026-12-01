@@ -3,7 +3,7 @@
 One file per building. Each default-exports `{ match, style, build }`:
 
 - `match`: substring of the building's OpenStreetMap name in `public/data/world.json` (`buildings[].n`).
-- `style`: facade of the extruded footprint. Keys (all optional, defaults in `CAMPUS` in `../styles.js`):
+- `style`: facade of the extruded footprint. Keys (all optional, defaults in `CAMPUS` in `../palette.js`):
   `wall`, `trim`, `roof` (hex colours), `h` (height override, m), `floors`, `fh` (floor height), `bay` (window spacing),
   `base` / `top` (limestone base course / cornice height), `win` (0 punched, 1 tall, 2 ribbon, 3 glass curtain wall, 4 arched),
   `pil` (1 = limestone pilasters between bays), `tile` (hipped clay-tile roof, inset in metres). Spread `CLASSIC` for

@@ -1,11 +1,8 @@
 // Facade styles for campus buildings, matched by a substring of the OpenStreetMap name.
 // win: 0 punched, 1 tall, 2 ribbon, 3 glass curtain wall, 4 arched. pil: limestone pilasters between bays.
 // base/top: height in metres of the limestone base course and cornice. fh: floor height, bay: window spacing.
-const LIME = 0xd9cfb8, RED = 0x8c4a36, DEEP = 0x7c3f30, ORANGE = 0xa35f40, SLATE = 0x4a4d52;
-export const CAMPUS = { trim: LIME, roof: SLATE, base: 1.3, top: 0.9, win: 0, pil: 0, fh: 3.9, bay: 3.3 };
-const TILE = 0x9c4b36;
-// Collegiate red brick with limestone trim and a red clay-tile hipped roof (Hovde, Physics, EE, ME, ...).
-export const CLASSIC = { wall: RED, roof: TILE, tile: 2.6, base: 1.8, top: 1.0 };
+import { RED, DEEP, ORANGE, CAMPUS, CLASSIC } from './palette.js';
+export { CAMPUS, CLASSIC };
 // One file per building in ./buildings (style plus hand-built features); those take precedence over this table.
 export const BUILDINGS = Object.values(import.meta.glob('./buildings/*.js', { eager: true })).map(m => m.default);
 const TABLE = [

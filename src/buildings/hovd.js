@@ -1,4 +1,4 @@
-import { CLASSIC } from '../styles.js';
+import { CLASSIC } from '../palette.js';
 
 // Hovde Hall of Administration: red brick, limestone portico with six columns under a pediment, steps down to the mall.
 export default {
