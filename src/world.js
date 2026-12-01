@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { styleFor, CAMPUS } from './styles.js';
 
 // Everything static about the campus: ground, landuse, roads, buildings, trees, lamps, plus the spatial queries
 // (collision, names, ground height) the rest of the game asks for.
@@ -109,27 +110,40 @@ export function buildWorld(data, scene, uNight) {
   add(flatGeo.build(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), false, true);
 
   // ---- buildings
-  const bg = new Geo(true), wallCol = new THREE.Color(), roofCol = new THREE.Color();
+  const bg = new Geo(true), wallCol = new THREE.Color(), roofCol = new THREE.Color(), trimCol = new THREE.Color();
+  bg.st = [];
   const skip = new Set(['Purdue Bell Tower']);
+  const NOWIN = [0, -1, 0, -1, 0, -1, 0, -1, 0, -1, 0, -1];
   data.buildings.forEach((b, bi) => {
     if (skip.has(b.n)) return;
     const h1 = hash(bi + 1), h2 = hash(bi * 7 + 3);
     const pal = b.k === 1 ? HOUSE : b.k === 2 ? BLOCK : BRICK;
-    wallCol.setHex(pal[Math.floor(h1 * pal.length)]).offsetHSL(0, 0, (h2 - 0.5) * 0.05);
-    roofCol.setHex((b.k === 1 ? HROOF : ROOF)[Math.floor(h2 * 4)]);
-    const floors = Math.max(1, Math.round(b.h / 3.7)), seed = Math.floor(h1 * 400) * 16;
+    // named brick buildings get the campus look (limestone base and cornice); styles.js refines individual ones
+    const st = styleFor(b) || (b.k === 0 && b.n && b.h > 7 ? CAMPUS : null);
+    if (st?.h) b.h = st.h;
+    wallCol.setHex(st?.wall ?? pal[Math.floor(h1 * pal.length)]).offsetHSL(0, 0, st?.wall ? 0 : (h2 - 0.5) * 0.05);
+    roofCol.setHex(st?.roof ?? (b.k === 1 ? HROOF : ROOF)[Math.floor(h2 * 4)]);
+    if (st) trimCol.setHex(st.trim);
+    const base = st ? Math.min(st.base, b.h * 0.3) : 0, top = st ? Math.min(st.top, b.h * 0.2) : 0;
+    const floors = st?.floors ?? Math.max(1, Math.round((b.h - base - top) / (st?.fh ?? 3.7))), seed = Math.floor(h1 * 400) * 16;
+    const bay = st?.bay ?? 3.3, wk = st?.win ?? 0, pil = st?.pil ? 1 : 0;
     const pitched = b.k === 1 && !b.i && b.p.length <= 24;
+    const quad = (x0, z0, x1, z1, y0, y1, col, nor, uv) => {
+      if (y1 - y0 < 0.01) return;
+      const a = [x0, y0, z0], c = [x1, y0, z1], d = [x1, y1, z1], e = [x0, y1, z0];
+      bg.tri(a, c, d, col, nor); bg.tri(a, d, e, col, nor); bg.uv.push(...uv);
+      for (let k = 0; k < 6; k++) bg.st.push(wk, pil);
+    };
     for (const ring of [b.p, ...(b.i || [])]) {
       const n = ring.length / 2;
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n, x0 = ring[2 * i], z0 = ring[2 * i + 1], x1 = ring[2 * j], z1 = ring[2 * j + 1];
         const len = Math.hypot(x1 - x0, z1 - z0); if (len < 0.05) continue;
         const nor = [-(z1 - z0) / len, 0, (x1 - x0) / len];
-        const a = [x0, 0, z0], c = [x1, 0, z1], d = [x1, b.h, z1], e = [x0, b.h, z0];
-        bg.tri(a, c, d, wallCol, nor); bg.tri(a, d, e, wallCol, nor);
-        const cols = Math.round(len / 3.3);
-        if (cols < 1 || b.h < 3) bg.uv.push(0, -1, 0, -1, 0, -1, 0, -1, 0, -1, 0, -1);
-        else { const u0 = seed + i * 16, u1 = u0 + cols; bg.uv.push(u0, 0, u1, 0, u1, floors, u0, 0, u1, floors, u0, floors); }
+        const cols = Math.round(len / bay), u0 = seed + i * 16, u1 = u0 + cols;
+        quad(x0, z0, x1, z1, 0, base, trimCol, nor, NOWIN);
+        quad(x0, z0, x1, z1, base, b.h - top, wallCol, nor, cols < 1 || b.h < 3 ? NOWIN : [u0, 0, u1, 0, u1, floors, u0, 0, u1, floors, u0, floors]);
+        quad(x0, z0, x1, z1, b.h - top, b.h, trimCol, nor, NOWIN);
       }
     }
     if (pitched) { // hip roof: shrink the outline towards the centroid and lift it
@@ -143,27 +157,58 @@ export function buildWorld(data, scene, uNight) {
         const ux = c[0] - a[0], uz = c[2] - a[2], vx = e[0] - a[0], vy = rise, vz = e[2] - a[2];
         let nn = [-uz * vy, uz * vx - ux * vz, ux * vy];
         const l = Math.hypot(...nn) || 1; nn = nn.map(v => v / l);
-        bg.tri(a, c, d, roofCol, nn); bg.tri(a, d, e, roofCol, nn); bg.uv.push(0, -1, 0, -1, 0, -1, 0, -1, 0, -1, 0, -1);
+        bg.tri(a, c, d, roofCol, nn); bg.tri(a, d, e, roofCol, nn); bg.uv.push(...NOWIN);
       }
       fillPoly(bg, top, null, b.h + rise, roofCol);
+    } else if (st?.tile) {
+      // hipped clay-tile roof: slope in from the eaves to a flat top
+      const r = []; for (let i = 0; i < b.p.length; i += 2) { const m = r.length; if (!m || Math.hypot(b.p[i] - r[m - 2], b.p[i + 1] - r[m - 1]) > 0.3) r.push(b.p[i], b.p[i + 1]); }
+      let n = r.length / 2; if (Math.hypot(r[0] - r[2 * n - 2], r[1] - r[2 * n - 1]) < 0.3) { r.length -= 2; n--; }
+      let area = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += r[2 * i] * r[2 * j + 1] - r[2 * j] * r[2 * i + 1]; }
+      const sg = area > 0 ? 1 : -1, inset = st.tile, rise = inset * 0.62, top = [];
+      const en = i => { const j = (i + 1) % n, dx = r[2 * j] - r[2 * i], dz = r[2 * j + 1] - r[2 * i + 1], l = Math.hypot(dx, dz) || 1; return [-dz / l * sg, dx / l * sg]; };
+      for (let i = 0; i < n; i++) {
+        const a = en((i + n - 1) % n), c = en(i), k = inset / Math.max(0.45, 1 + a[0] * c[0] + a[1] * c[1]);
+        top.push(r[2 * i] + (a[0] + c[0]) * k, r[2 * i + 1] + (a[1] + c[1]) * k);
+      }
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, e = en(i), nn = [-e[0] * 0.53, 0.85, -e[1] * 0.53];
+        const a = [r[2 * i], b.h, r[2 * i + 1]], c = [r[2 * j], b.h, r[2 * j + 1]], d = [top[2 * j], b.h + rise, top[2 * j + 1]], f = [top[2 * i], b.h + rise, top[2 * i + 1]];
+        bg.tri(a, c, d, roofCol, nn); bg.tri(a, d, f, roofCol, nn); bg.uv.push(...NOWIN);
+      }
+      try { fillPoly(bg, top, null, b.h + rise, roofCol); } catch { fillPoly(bg, b.p, null, b.h, roofCol); }
+      if (b.i) fillPoly(bg, b.p, b.i, b.h, roofCol);
     } else fillPoly(bg, b.p, b.i, b.h, roofCol);
+    while (bg.st.length < bg.uv.length) bg.st.push(0, 0); // roofs carry no window style
   });
   const bmat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   bmat.defines = { USE_UV: '' };
   bmat.onBeforeCompile = sh => {
     sh.uniforms.uNight = uNight;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aSt; varying vec2 vSt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSt = aSt;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uNight;\nfloat h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}')
+      .replace('#include <common>', '#include <common>\nuniform float uNight; varying vec2 vSt;\nfloat h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\nfloat bx(vec2 p, vec2 lo, vec2 hi){return step(lo.x,p.x)*step(p.x,hi.x)*step(lo.y,p.y)*step(p.y,hi.y);}\nvec3 winGlow = vec3(0.0);')
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 wc = floor(vUv), wf = fract(vUv);
-        float win = step(0.2, wf.x) * step(wf.x, 0.8) * step(0.28, wf.y) * step(wf.y, 0.8) * step(0.0, vUv.y);
-        win *= clamp(1.6 - max(fwidth(vUv.x), fwidth(vUv.y)) * 2.2, 0.0, 1.0);
+        float on = step(0.0, vUv.y), k = floor(vSt.x + 0.5);
+        float fade = clamp(1.6 - max(fwidth(vUv.x), fwidth(vUv.y)) * 2.2, 0.0, 1.0);
+        vec3 lime = vec3(0.70, 0.64, 0.50), glass = vec3(0.13, 0.17, 0.22);
+        float win, sill = 0.0;
+        if (k < 0.5) { win = bx(wf, vec2(0.2, 0.28), vec2(0.8, 0.8)); sill = bx(wf, vec2(0.16, 0.21), vec2(0.84, 0.28)); }
+        else if (k < 1.5) { win = bx(wf, vec2(0.3, 0.14), vec2(0.7, 0.86)); sill = bx(wf, vec2(0.26, 0.07), vec2(0.74, 0.14)) + bx(wf, vec2(0.26, 0.86), vec2(0.74, 0.92)); }
+        else if (k < 2.5) { win = bx(wf, vec2(-1.0, 0.36), vec2(2.0, 0.78)) * step(0.04, wf.x); }
+        else if (k < 3.5) { win = bx(wf, vec2(0.03, 0.03), vec2(0.97, 0.97)); glass = vec3(0.24, 0.36, 0.46); }
+        else { win = max(bx(wf, vec2(0.26, 0.16), vec2(0.74, 0.62)), step(length((wf - vec2(0.5, 0.62)) * vec2(1.0, 0.75)), 0.24) * step(0.62, wf.y)); sill = bx(wf, vec2(0.22, 0.09), vec2(0.78, 0.16)); }
+        float pil = step(0.5, vSt.y) * (1.0 - step(0.09, wf.x) * step(wf.x, 0.91));
+        win *= on * fade * (1.0 - pil);
+        diffuseColor.rgb = mix(diffuseColor.rgb, lime, clamp(sill + pil, 0.0, 1.0) * on * fade);
+        diffuseColor.rgb = mix(diffuseColor.rgb, glass, win * 0.92);
         float lit = step(0.5, h21(wc));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.17, 0.22), win * 0.9);
-        vec3 winGlow = win * lit * uNight * vec3(1.0, 0.74, 0.4) * (0.7 + 0.6 * h21(wc + 7.0));`)
+        winGlow = win * lit * uNight * vec3(1.0, 0.74, 0.4) * (0.7 + 0.6 * h21(wc + 7.0));`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += winGlow;');
   };
-  add(bg.build(), bmat, true, true);
+  const bgeo = bg.build(); bgeo.setAttribute('aSt', new THREE.Float32BufferAttribute(bg.st, 2));
+  add(bgeo, bmat, true, true);
 
   // ---- collision grid
   const CELL = 24, grid = new Map();

@@ -45,9 +45,12 @@ function fountain(g, x, z, state, fins) {
   mesh(new THREE.CylinderGeometry(13, 13, 0.2, 40), CONCRETE, 0, 0.12, 0, f);
   mesh(new THREE.CylinderGeometry(5.5, 5.8, 0.5, 32), STONE, 0, 0.4, 0, f);
   mesh(new THREE.CylinderGeometry(5, 5, 0.1, 32), lam(0x5f9cc4), 0, 0.68, 0, f);
-  for (let i = 0; i < (fins ? 4 : 0); i++) { // the four leaning concrete fins
-    const a = i * Math.PI / 2 + Math.PI / 4, p = new THREE.Group(); p.position.set(Math.sin(a) * 2.6, 0.6, Math.cos(a) * 2.6); p.rotation.y = a; f.add(p);
-    const fin = boxAt(2.6, 11.5, 0.9, CONCRETE, 0, 0, 0, p); fin.rotation.x = -0.1;
+  if (fins) { // Engineering Fountain: four concrete fins sweeping up from a wide base, on a brick-paved plaza
+    mesh(new THREE.RingGeometry(13, 19, 48).rotateX(-Math.PI / 2), lam(0xa8705a), 0, 0.13, 0, f).castShadow = false;
+    const sh = new THREE.Shape(); sh.moveTo(0.9, 0); sh.lineTo(8.6, 0); sh.lineTo(8.6, 0.5);
+    sh.bezierCurveTo(4.6, 1.2, 2.6, 4.5, 1.9, 11.6); sh.lineTo(1.25, 11.6); sh.bezierCurveTo(1.2, 7, 1.1, 3, 0.9, 0);
+    const fg = new THREE.ExtrudeGeometry(sh, { depth: 1.1, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -0.55), white = lam(0xe2ddd0);
+    for (let i = 0; i < 4; i++) { const fin = mesh(fg, white, 0, 0.6, 0, f); fin.rotation.y = i * Math.PI / 2 + Math.PI / 4; }
   }
   const n = 320, pos = new Float32Array(n * 3), seed = [];
   for (let i = 0; i < n; i++) seed.push([Math.random(), Math.random() * 6.283, 0.3 + Math.random() * 0.7]);

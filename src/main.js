@@ -3,6 +3,7 @@ import { loadWorld, buildWorld } from './world.js';
 import { createSky } from './sky.js';
 import { Characters, LOOKS, makeBike } from './characters.js';
 import { buildLandmarks } from './landmarks.js';
+import { buildCampus } from './campus.js';
 import { createNPCs } from './npc.js';
 import { createMinimap } from './minimap.js';
 import { createNet } from './net.js';
@@ -39,6 +40,7 @@ async function start() {
   const uNight = { value: 0 };
   const sky = createSky(scene, renderer); sky.shadows = !software; $('shadows').checked = sky.shadows;
   const world = buildWorld(data, scene, uNight);
+  buildCampus(scene);
   const marks = buildLandmarks(scene, world);
   const npcs = createNPCs(scene, world, software ? 60 : 140);
   const minimap = createMinimap($('minimap'), world);

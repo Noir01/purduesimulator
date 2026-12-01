@@ -5,9 +5,9 @@ const KEYS = [ // hour, zenith, horizon, sun colour, sun intensity, ambient inte
   [0, 0x070b24, 0x1a1f45, 0x8fa4ff, 0.25, 0.32, 1],
   [5, 0x0a1030, 0x252a55, 0x8fa4ff, 0.25, 0.32, 1],
   [6.4, 0x2b3f8f, 0xf0a987, 0xffb27a, 1.2, 0.6, 0.55],
-  [8, 0x3f7fd6, 0xbfd9ee, 0xfff1dc, 2.6, 1.0, 0],
-  [16.5, 0x3a78d0, 0xc2daee, 0xfff1dc, 2.6, 1.0, 0],
-  [18.6, 0x2c3aa6, 0xf2b08e, 0xffa866, 1.9, 0.75, 0.15],
+  [8, 0x3f7fd6, 0xbfd9ee, 0xfff1dc, 2.6, 1.5, 0],
+  [16.5, 0x3a78d0, 0xc2daee, 0xfff1dc, 2.6, 1.5, 0],
+  [18.6, 0x2c3aa6, 0xf2b08e, 0xffa866, 1.9, 1.0, 0.15],
   [19.6, 0x16279a, 0xdcb3c8, 0xff9a7a, 0.7, 0.5, 0.75],
   [21, 0x0a1030, 0x2c2c5c, 0x8fa4ff, 0.25, 0.34, 1],
   [24, 0x070b24, 0x1a1f45, 0x8fa4ff, 0.25, 0.32, 1],
@@ -26,7 +26,7 @@ export function createSky(scene, renderer) {
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
   const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
   stars.renderOrder = -1; scene.add(stars);
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x4a4436, 1); scene.add(hemi);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x8f8676, 1); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffffff, 1); scene.add(sun, sun.target);
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -110, right: 110, top: 110, bottom: -110, near: 10, far: 700 });
