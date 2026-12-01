@@ -4,3 +4,4 @@ tools/raw.json
 board.json
 .wrangler
 .dev.vars
+shots
