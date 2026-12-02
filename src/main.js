@@ -65,7 +65,11 @@ async function start() {
   const stick = { x: 0, y: 0 };
 
   // ---- other players
-  const others = new Characters(scene, 64, false), tags = new Map(), bubbles = new Map();
+  const others = new Characters(scene, 64, false), tags = new Map(), bubbles = new Map(), remoteBikes = [];
+  const getRemoteBike = i => {
+    if (!remoteBikes[i]) { remoteBikes[i] = makeBike(); scene.add(remoteBikes[i]); }
+    return remoteBikes[i];
+  };
   const mkTag = cls => { const t = document.createElement('div'); t.className = 'tag ' + (cls || ''); t.style.display = 'none'; document.body.append(t); return t; };
   const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   const place = (el, x, y, z, html, maxD) => { // pin a label over a world point
@@ -216,6 +220,7 @@ async function start() {
     glider.visible = P.glide; if (P.glide) { glider.position.set(P.pos.x, P.pos.y + 2.5, P.pos.z); glider.rotation.y = P.yaw + Math.PI; }
     me.pose(0, P.pos.x, P.pos.y, P.pos.z, P.yaw, P.phase, P.amp, P.riding); me.commit();
     bike.visible = P.riding; bike.position.copy(P.pos); bike.rotation.y = P.yaw;
+    bike.userData.crank.rotation.x = -P.phase;
 
     // camera: title flyover, character close-up, or third person; `blend` eases between flyover and the player
     titleAng += dt * 0.045;
@@ -243,16 +248,22 @@ async function start() {
     marks.update(time, hour, sky.night);
 
     // remote players
-    let n = 0; const dots = [];
+    let n = 0, ridingN = 0; const dots = [];
     for (const [id, o] of net.players) {
       if (o.gone || n >= others.capacity) { tags.get(id)?.remove(); tags.delete(id); if (o.gone) net.players.delete(id); continue; }
       const k = Math.min(1, dt * 10); o.x += (o.tx - o.x) * k; o.y += (o.ty - o.y) * k; o.z += (o.tz - o.z) * k;
       let d = o.tyaw - o.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); o.yaw += d * k; o.phase += dt * (5 + 6 * o.amp) * (o.amp > 0.05 ? 1 : 0);
       if (o.look?.length === 4) others.setLook(n, { shirt: o.look[0], pants: o.look[1], skin: o.look[2], hair: o.look[3] });
       others.pose(n, o.x, o.y, o.z, o.yaw, o.phase, o.amp, !!o.riding); n++; dots.push(o);
+      if (o.riding) {
+        const remoteBike = getRemoteBike(ridingN++);
+        remoteBike.visible = true; remoteBike.position.set(o.x, o.y, o.z); remoteBike.rotation.y = o.yaw;
+        remoteBike.userData.crank.rotation.x = -o.phase;
+      }
       let el = tags.get(id); if (!el) { el = mkTag(); tags.set(id, el); }
       place(el, o.x, o.y + 2.15, o.z, bubble(id) + esc(o.name || 'Boilermaker ' + id), 120);
     }
+    for (let i = ridingN; i < remoteBikes.length; i++) remoteBikes[i].visible = false;
     others.setCount(n); others.commit();
     place(myTag, P.pos.x, P.pos.y + 2.15, P.pos.z, bubble('me'), bubble('me') ? 80 : 0);
     npcTags.forEach((el, i) => { const q = nearNpcs[i]; if (q) place(el, q.x, q.y + 2.1, q.z, esc(q.name) + (tag.game?.npc === q && tag.game.it === 'npc' ? ' · IT' : ''), tag.game?.npc === q ? 400 : 32); else el.style.display = 'none'; el.classList.toggle('it', !!q && tag.game?.npc === q); });
