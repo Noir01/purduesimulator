@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+export const BIKE_LIFT = 0.06;
+
 // Blocky people drawn as instanced boxes; one pool serves NPCs, another remote players, another the local player.
 const PARTS = [ // size, pivot (from the feet), centre offset from pivot, swing sign, colour slot
   { s: [0.5, 0.62, 0.28], p: [0, 1.12, 0], o: [0, 0, 0], sw: 0, c: 'shirt', lean: 1 },
@@ -37,10 +39,10 @@ export class Characters {
   // phase drives the stride, amp is 0 standing .. 1 running; riding sits the figure on a bike
   pose(i, x, y, z, yaw, phase, amp, riding) {
     const swing = Math.sin(phase) * 0.85 * amp, bob = riding ? 0 : Math.abs(Math.cos(phase)) * 0.05 * amp;
-    const riderY = riding ? 0.15 : 0, riderZ = riding ? 0.3 : 0, legAngles = new Map();
+    const riderY = riding ? 0.15 + BIKE_LIFT : 0, riderZ = riding ? 0.3 : 0, legAngles = new Map();
     if (riding) for (const sw of [1, -1]) {
       const pedalPhase = phase + (sw > 0 ? 0 : Math.PI);
-      const hipY = 0.97, hipZ = 0.3, pedalY = 0.32 + 0.17 * Math.cos(pedalPhase), pedalZ = 0.08 - 0.17 * Math.sin(pedalPhase);
+      const hipY = 0.97 + BIKE_LIFT, hipZ = 0.3, pedalY = 0.32 + BIKE_LIFT + 0.17 * Math.cos(pedalPhase), pedalZ = 0.08 - 0.17 * Math.sin(pedalPhase);
       const dy = pedalY - hipY, dz = pedalZ - hipZ, distance = Math.hypot(dy, dz), reach = Math.min(0.84, distance);
       const targetY = hipY + dy / distance * reach, targetZ = hipZ + dz / distance * reach;
       const bend = Math.sqrt(Math.max(0, 0.42 * 0.42 - reach * reach / 4));
@@ -65,9 +67,9 @@ export class Characters {
         M.scale(X.set(part.s[0], part.s[1], part.s[2]));
       } else if (riding && part.arm) {
         const lean = -0.4, dy = part.p[1] - 0.82, dz = part.p[2];
-        const shoulderY = 0.97 + dy * Math.cos(lean) - dz * Math.sin(lean);
+        const shoulderY = 0.97 + BIKE_LIFT + dy * Math.cos(lean) - dz * Math.sin(lean);
         const shoulderZ = 0.3 + dy * Math.sin(lean) + dz * Math.cos(lean);
-        const gripX = part.p[0] < 0 ? -0.3 : 0.3, gripY = 1.05, gripZ = -0.36;
+        const gripX = part.p[0] < 0 ? -0.3 : 0.3, gripY = 1.05 + BIKE_LIFT, gripZ = -0.36;
         V1.set(gripX - part.p[0], gripY - shoulderY, gripZ - shoulderZ);
         const distance = V1.length(); V1.normalize();
         M.multiply(A.makeTranslation(part.p[0], shoulderY - riderY, shoulderZ - riderZ));
@@ -93,7 +95,9 @@ export class Characters {
 }
 
 export function makeBike() {
-  const g = new THREE.Group();
+  const g = new THREE.Group(), frameRoot = new THREE.Group();
+  frameRoot.position.y = BIKE_LIFT;
+  g.add(frameRoot);
   const frame = new THREE.MeshLambertMaterial({ color: 0xcfb991 });
   const dark = new THREE.MeshLambertMaterial({ color: 0x18181a });
   const rubber = new THREE.MeshLambertMaterial({ color: 0x111112 });
@@ -107,7 +111,7 @@ export function makeBike() {
     mesh.position.copy(a).add(b).multiplyScalar(0.5);
     mesh.quaternion.setFromUnitVectors(up, direction.normalize());
     mesh.scale.y = a.distanceTo(b);
-    g.add(mesh);
+    frameRoot.add(mesh);
     return mesh;
   };
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -124,7 +128,7 @@ export function makeBike() {
   const rim = new THREE.TorusGeometry(0.30, 0.015, 6, 24).rotateY(Math.PI / 2);
   for (const centerZ of [-0.55, 0.55]) {
     for (const [geometry, material] of [[tire, rubber], [rim, alloy]]) {
-      const wheel = new THREE.Mesh(geometry, material); wheel.position.set(0, 0.35, centerZ); g.add(wheel);
+      const wheel = new THREE.Mesh(geometry, material); wheel.position.set(0, 0.35, centerZ); frameRoot.add(wheel);
     }
     tube(V(-0.06, 0.35, centerZ), V(0.06, 0.35, centerZ), 0.035, alloy);
     for (let i = 0; i < 6; i++) {
@@ -133,21 +137,21 @@ export function makeBike() {
     }
   }
   tube(S, V(0, 0.95, 0.30), 0.025, frame);
-  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.06, 0.27), dark); saddle.position.set(0, 0.95, 0.30); g.add(saddle);
+  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.06, 0.27), dark); saddle.position.set(0, 0.95, 0.30); frameRoot.add(saddle);
   const handle = V(0, 1.05, -0.36);
   tube(H1, handle, 0.025, frame);
   tube(V(-0.3, handle.y, handle.z), V(0.3, handle.y, handle.z), 0.018, dark);
   tube(V(-0.3, handle.y, handle.z), V(-0.23, handle.y, handle.z), 0.023, rubber);
   tube(V(0.23, handle.y, handle.z), V(0.3, handle.y, handle.z), 0.023, rubber);
   const chainring = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.035, 16).rotateZ(Math.PI / 2), alloy);
-  chainring.position.set(0.07, BB.y, BB.z); g.add(chainring);
+  chainring.position.set(0.07, BB.y, BB.z); frameRoot.add(chainring);
   const crank = new THREE.Group(); crank.position.copy(BB);
   const arm = new THREE.CylinderGeometry(0.018, 0.018, 0.17, 6), pedal = new THREE.BoxGeometry(0.14, 0.04, 0.08);
   for (const [x, sign] of [[-0.11, 1], [0.11, -1]]) {
     const crankArm = new THREE.Mesh(arm, frame); crankArm.position.set(x, sign * 0.085, 0); crank.add(crankArm);
     const foot = new THREE.Mesh(pedal, dark); foot.position.set(x, sign * 0.17, 0); crank.add(foot);
   }
-  g.userData.crank = crank; g.add(crank);
+  g.userData.crank = crank; frameRoot.add(crank);
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
