@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export const BIKE_LIFT = 0.06;
+export const BIKE_LIFT = 0.16;
 
 // Blocky people drawn as instanced boxes; one pool serves NPCs, another remote players, another the local player.
 const PARTS = [ // size, pivot (from the feet), centre offset from pivot, swing sign, colour slot
